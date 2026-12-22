@@ -5,6 +5,7 @@
 #include <app/server/Server.h>
 #include <app/InteractionModelEngine.h>
 #include <platform/ConnectivityManager.h>
+#include <platform/PlatformManager.h>
 #include <WiFi.h>
 #include <Preferences.h>
 #include <esp_wifi.h>
@@ -189,31 +190,41 @@ static inline void setStatusLed(bool on) {
 }
 
 // Истинная связь с хабом: Wi-Fi/Thread поднят И есть активная CASE-сессия или Matter-подписка хаба.
-// Неблокирующая проверка (chip_stack_lock(0)): если стек занят, сохраняем предыдущее состояние до следующего опроса.
+// Используем PlatformMgr().TryLockChipStack() напрямую: в esp_matter 3.3.10 chip_stack_lock(0) имеет цикл
+// while (ticks_to_wait > 0), поэтому при 0 тиках вообще не пытается взять мьютекс и всегда возвращает FAILED.
 static bool checkHubConnected() {
     if (!Matter.isDeviceConnected()) return false;
-    auto st = esp_matter::lock::chip_stack_lock(0);
-    if (st == esp_matter::lock::FAILED) return hubConnected;
 
-    bool connected = false;
+    auto &pm = chip::DeviceLayer::PlatformMgr();
+    bool locked = false;
+    if (!pm.IsChipStackLockedByCurrentThread()) {
+        if (!pm.TryLockChipStack()) return hubConnected;
+        locked = true;
+    }
+
+    bool hasCase = false;
     chip::Server::GetInstance().GetSecureSessionManager().GetSecureSessions().ForEachSession(
-        [&connected](chip::Transport::SecureSession *session) {
+        [&hasCase](chip::Transport::SecureSession *session) {
             if (session && session->IsCASESession() && session->IsActiveSession()) {
-                connected = true;
+                hasCase = true;
                 return chip::Loop::Break;
             }
             return chip::Loop::Continue;
         });
 
-    if (!connected) {
-        auto *ime = chip::app::InteractionModelEngine::GetInstance();
-        if (ime && ime->GetNumActiveReadHandlers(chip::app::ReadHandler::InteractionType::Subscribe) > 0) {
-            connected = true;
-        }
+    uint32_t subs = 0;
+    auto *ime = chip::app::InteractionModelEngine::GetInstance();
+    if (ime) {
+        subs = ime->GetNumActiveReadHandlers(chip::app::ReadHandler::InteractionType::Subscribe);
     }
 
-    if (st == esp_matter::lock::SUCCESS) {
-        esp_matter::lock::chip_stack_unlock();
+    if (locked) {
+        pm.UnlockChipStack();
+    }
+
+    bool connected = hasCase || subs > 0;
+    if (connected != hubConnected) {
+        MT_LOG("[MATTER] hub check: case=%u subs=%lu -> %u\r\n", (unsigned)hasCase, (unsigned long)subs, (unsigned)connected);
     }
     return connected;
 }
@@ -311,6 +322,7 @@ class GarlandMatterLight : public MatterEnhancedColorLight {
 public:
     bool attributeChangeCB(uint16_t endpoint_id, uint32_t cluster_id, uint32_t attribute_id, esp_matter_attr_val_t *val) override {
         if (!localOp && endpoint_id == getEndPointId() && val != nullptr) {
+            lastHubPollMs = 0;   // пришла команда от хаба — сразу обновить статус связи
             switch (cluster_id) {
                 case 0x0006: // OnOff
                     if (attribute_id == 0x0000) {
@@ -481,7 +493,9 @@ static void onMatterEvent(matterEvent_t ev, const chip::DeviceLayer::ChipDeviceE
         ev == MATTER_OPERATIONAL_NETWORK_STARTED ||
         ev == MATTER_OPERATIONAL_NETWORK_ENABLED) {
         tuneWifi();
-    } else if (ev == MATTER_COMMISSIONING_COMPLETE) {
+        lastHubPollMs = 0;
+    } else if (ev == MATTER_COMMISSIONING_COMPLETE ||
+               ev == (matterEvent_t)chip::DeviceLayer::DeviceEventType::kSecureSessionEstablished) {
         lastHubPollMs = 0;   // перепроверить связь с хабом на ближайшем цикле
     } else if (ev == MATTER_FABRIC_REMOVED) {
         // Хаб (Алиса) удалил устройство: если фабрик не осталось — чистим и Wi-Fi/NVS через decommission()
