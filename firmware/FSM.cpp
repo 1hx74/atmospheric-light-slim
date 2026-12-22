@@ -26,6 +26,11 @@ bool FSM::isOn() const {
     return powered;
 }
 
+void FSM::setNumLeds(uint16_t n) {
+    numLeds = n;
+    if (nowEffect) nowEffect->begin(leds, numLeds);
+}
+
 void FSM::setPower(bool on) {
     if (on == powered) return;
     powered = on;

@@ -72,6 +72,9 @@ void OtaManager::begin() {
   bootMs = millis();
   nextCheckMs = bootMs + FIRST_CHECK_DELAY_MS;
 
+  prefs.begin("ota", false);
+  autoEnabled = prefs.getUChar("auto", 1) != 0;
+
   const esp_partition_t* running = esp_ota_get_running_partition();
   ota0 = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
   const esp_partition_t* ota1 = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
@@ -79,7 +82,6 @@ void OtaManager::begin() {
 
   if (!supported) return;
 
-  prefs.begin("ota", false);
   uint8_t verify = prefs.getUChar("verify", 0);
   if (verify == 1) {
     uint8_t tries = prefs.getUChar("tries", 0) + 1;
@@ -101,6 +103,12 @@ void OtaManager::begin() {
   }
 }
 
+void OtaManager::setAutoEnabled(bool en) {
+  autoEnabled = en;
+  prefs.putUChar("auto", en ? 1 : 0);
+  if (!en) otaPending = false;
+}
+
 void OtaManager::update(bool stripOn, bool fadingOut) {
   if (!supported) return;
 
@@ -115,6 +123,8 @@ void OtaManager::update(bool stripOn, bool fadingOut) {
     needHealthConfirm = false;
     Serial.printf("[OTA] confirmed healthy boot (%s)\n", FW_VERSION);
   }
+
+  if (!autoEnabled) return;
 
   if (otaPending && !stripOn && !fadingOut) {
     startUpdater(false);

@@ -9,15 +9,19 @@
 #include "FavRemoveAnim.h"
 
 UI::UI(CRGB* leds, uint16_t numLeds, uint8_t* toShowUI) :
+       toShowUI(toShowUI),
        leds(leds),
-       numLeds(numLeds),
-       toShowUI(toShowUI)
+       numLeds(numLeds)
 {
     anim[0] = new LoadAnim();
     anim[1] = new DemoAnim();
     anim[2] = new ManualAnim();
     anim[3] = new FavAddAnim();
     anim[4] = new FavRemoveAnim();
+}
+
+void UI::setNumLeds(uint16_t n) {
+    numLeds = n;
 }
 
 void UI::reset() {

@@ -27,6 +27,7 @@ public:
     bool isOn() const;
     void selectMode(uint8_t mode, const PackEntry* pack = nullptr, uint8_t packLen = 0);   // режим от хаба (MT_MODE_*)
     void setPower(bool on);   // выкл: update() не рисует; вкл: эффект стартует заново
+    void setNumLeds(uint16_t n);
     uint8_t takeLocalReport();
     uint8_t mode() const;   // режим для сохранения: MT_MODE_FAV/DEMO/NY/HW/MANUAL, MT_MODE_NONE пока LOAD
     void restore(uint8_t mode, int idx, const PackEntry* pack, uint8_t packLen);   // состояние из NVS вместо LOAD   // режим для отчёта хабу после кнопки, иначе MT_MODE_NONE

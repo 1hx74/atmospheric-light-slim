@@ -18,6 +18,7 @@ public:
 
     void update();
     void reset();     // сбросить очередь и текущую анимацию
+    void setNumLeds(uint16_t n);
 
 private:
     StaffEffect* anim[ANIM_COUNT];

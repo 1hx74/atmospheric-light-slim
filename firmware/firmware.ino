@@ -9,6 +9,9 @@
 #include "OtaManager.h"
 #include "Brightness.h"
 #include <Preferences.h>
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 
 // ESP32-C3 SuperMini
 #define P_BUTTON   BOOT_PIN     // встроенная кнопка BOOT (GPIO9, INPUT_PULLUP, active LOW)
@@ -24,10 +27,13 @@
 #define FADE_OUT_MS   200       // быстрое плавное гашение при выключении
 #define SAVE_DELAY_MS 1500      // запись состояния в NVS через 1,5 с после последнего изменения
 
-#define NUM_LEDS 50
+constexpr uint16_t DEFAULT_LEDS = 50;
+constexpr uint16_t MIN_LEDS     = 10;
+constexpr uint16_t MAX_LEDS     = 300;
 #define DATA_PIN 5              // GPIO5
 
-CRGB leds[NUM_LEDS];
+CRGB leds[MAX_LEDS];
+uint16_t numLeds = DEFAULT_LEDS;
 
 InputState nowState;
 Input input(&nowState, P_BUTTON);
@@ -55,18 +61,18 @@ Effect* nowEffect = nullptr;
 Favorites favorites;
 uint8_t toShowUI[5];
 
-FSM fsm(&nowState, effectSequence, nowEffect, leds, NUM_LEDS, toShowUI, favorites);
+FSM fsm(&nowState, effectSequence, nowEffect, leds, DEFAULT_LEDS, toShowUI, favorites);
 
-UI ui(leds, NUM_LEDS, toShowUI);
+UI ui(leds, DEFAULT_LEDS, toShowUI);
 
 MatterInput matter;
 OtaManager ota;
 uint8_t gBrightness = 255;      // итоговая яркость для фейдов анимаций
 uint8_t targetLevel = MT_LEVEL_MAX;   // level хаба; после перезагрузки — из NVS
 
-// потолок: вся лента белая на полную = лимит БП
-constexpr uint32_t LED_MA = LIMIT_MA - BOARD_MA - NUM_LEDS * LED_DARK_MA;
-constexpr uint8_t ceilingBrightness = min<uint32_t>(255, 255UL * LED_MA / (NUM_LEDS * 3 * LED_CH_MA));
+// потолок и задержка кадра считаются в setup() по numLeds из NVS
+uint8_t ceilingBrightness = 255;
+uint32_t showDelayMs = 3;
 
 // состояние, переживающее пропадание питания (NVS "garland", отдельно от Matter и избранного)
 struct Saved { uint8_t ver, on, level, mode, idx; };
@@ -74,11 +80,135 @@ constexpr uint8_t SAVED_VER = 1;
 Saved saved;
 Preferences statePrefs;
 
-constexpr uint32_t SHOW_DELAY_MS = (NUM_LEDS * 30UL + 300) / 1000 + 1;
-
 bool fadingOut = false;
 uint32_t fadeOutStart = 0;
 uint8_t fadeOutFrom = 0;
+
+static void computeLedLimits(uint16_t count) {
+  uint32_t overheadMa = BOARD_MA + (uint32_t)count * LED_DARK_MA;
+  uint32_t ledMa = (LIMIT_MA > overheadMa) ? (LIMIT_MA - overheadMa) : 0;
+  uint32_t maxDrawMa = (uint32_t)count * 3UL * LED_CH_MA;
+  uint32_t ceilVal = (maxDrawMa > 0) ? (255UL * ledMa / maxDrawMa) : 255UL;
+  ceilingBrightness = (uint8_t)min<uint32_t>(255UL, max<uint32_t>(1UL, ceilVal));
+  showDelayMs = ((uint32_t)count * 30UL + 300UL) / 1000UL + 1UL;
+}
+
+static bool parseUintStrict(const char* s, uint32_t& out) {
+  if (!s || !*s) return false;
+  char* end = nullptr;
+  unsigned long v = strtoul(s, &end, 10);
+  if (end == s || *end != '\0') return false;
+  out = (uint32_t)v;
+  return true;
+}
+
+static void handleSerialConfigLine(char* line) {
+  // trim leading/trailing whitespace
+  while (*line && isspace((unsigned char)*line)) line++;
+  size_t len = strlen(line);
+  while (len > 0 && isspace((unsigned char)line[len - 1])) line[--len] = '\0';
+  if (len == 0) return;
+
+  for (size_t i = 0; i < len; i++) line[i] = (char)toupper((unsigned char)line[i]);
+
+  if (strcmp(line, "CFG GET") == 0) {
+    Serial.printf("CFG LEDS=%u AUTO_OTA=%u VER=%s\n",
+                  (unsigned)numLeds, ota.isAutoEnabled() ? 1u : 0u, FW_VERSION);
+    Serial.flush();
+    return;
+  }
+
+  if (strncmp(line, "CFG SET ", 8) != 0) return;
+
+  bool hasLeds = false;
+  bool hasAuto = false;
+  uint16_t newLeds = numLeds;
+  bool newAuto = ota.isAutoEnabled();
+
+  char* p = line + 8;
+  while (*p) {
+    while (*p && isspace((unsigned char)*p)) p++;
+    if (!*p) break;
+    char* tok = p;
+    while (*p && !isspace((unsigned char)*p)) p++;
+    if (*p) *p++ = '\0';
+
+    if (strncmp(tok, "LEDS=", 5) == 0) {
+      uint32_t v = 0;
+      if (!parseUintStrict(tok + 5, v) || v < MIN_LEDS || v > MAX_LEDS) {
+        Serial.println("CFG ERR");
+        Serial.flush();
+        return;
+      }
+      hasLeds = true;
+      newLeds = (uint16_t)v;
+    } else if (strncmp(tok, "AUTO_OTA=", 9) == 0) {
+      uint32_t v = 0;
+      if (!parseUintStrict(tok + 9, v) || v > 1) {
+        Serial.println("CFG ERR");
+        Serial.flush();
+        return;
+      }
+      hasAuto = true;
+      newAuto = (v != 0);
+    } else {
+      Serial.println("CFG ERR");
+      Serial.flush();
+      return;
+    }
+  }
+
+  if (!hasLeds && !hasAuto) {
+    Serial.println("CFG ERR");
+    Serial.flush();
+    return;
+  }
+
+  if (hasAuto) {
+    ota.setAutoEnabled(newAuto);
+  }
+
+  bool needReboot = false;
+  if (hasLeds && newLeds != numLeds) {
+    statePrefs.putUShort("nleds", newLeds);
+    needReboot = true;
+  }
+
+  Serial.printf("CFG OK LEDS=%u AUTO_OTA=%u REBOOT=%u\n",
+                (unsigned)(hasLeds ? newLeds : numLeds),
+                ota.isAutoEnabled() ? 1u : 0u,
+                needReboot ? 1u : 0u);
+  Serial.flush();
+
+  if (needReboot) {
+    delay(150);
+    FastLED.clear(true);
+    ESP.restart();
+  }
+}
+
+static void pollSerialConfig() {
+  static char buf[64];
+  static size_t len = 0;
+  static bool overflow = false;
+
+  while (Serial.available() > 0) {
+    int ch = Serial.read();
+    if (ch < 0) break;
+    if (ch == '\r' || ch == '\n') {
+      if (len > 0 && !overflow) {
+        buf[len] = '\0';
+        handleSerialConfigLine(buf);
+      }
+      len = 0;
+      overflow = false;
+    } else if (len < sizeof(buf) - 1) {
+      buf[len++] = (char)ch;
+    } else {
+      overflow = true;
+    }
+  }
+}
 
 // вкл/выкл ленты; при штатном выключении — быстрое плавное гашение (без фейда на холодном старте)
 void applyPower(bool on, bool fade = true) {
@@ -122,14 +252,21 @@ void setup() {
   input.begin();
   favorites.begin();
 
-  FastLED.addLeds<WS2812, DATA_PIN, GRB>(leds, NUM_LEDS);
+  statePrefs.begin("garland", false);
+  uint16_t storedLeds = statePrefs.getUShort("nleds", DEFAULT_LEDS);
+  if (storedLeds < MIN_LEDS || storedLeds > MAX_LEDS) storedLeds = DEFAULT_LEDS;
+  numLeds = storedLeds;
+  computeLedLimits(numLeds);
+  fsm.setNumLeds(numLeds);
+  ui.setNumLeds(numLeds);
+
+  FastLED.addLeds<WS2812, DATA_PIN, GRB>(leds, numLeds);
   FastLED.setDither(0);
 
   gBrightness = ceilingBrightness;
   FastLED.setBrightness(gBrightness);
 
   // последнее состояние: выключенная остаётся выключенной, без анимаций
-  statePrefs.begin("garland", false);
   bool ok = statePrefs.getBytes("s", &saved, sizeof(saved)) == sizeof(saved) && saved.ver == SAVED_VER
          && saved.idx < EFFECT_COUNT && saved.level >= MT_LEVEL_MIN && saved.level <= MT_LEVEL_MAX;
   if (!ok) saved = {SAVED_VER, 1, MT_LEVEL_MAX, MT_MODE_NONE, 0};
@@ -160,13 +297,14 @@ void saveState() {
 
 
 void loop() {
+  pollSerialConfig();
   input.update();
 
   // пятерное нажатие: сброс подключения к хабу (в любом состоянии: вкл/выкл/standalone)
   if (nowState.buttonFiveClick) {
     fadingOut = false;
     nowState = {};
-    fill_solid(leds, NUM_LEDS, CRGB::Red);
+    fill_solid(leds, numLeds, CRGB::Red);
     FastLED.setBrightness(min<uint8_t>(gBrightness, 96));
     FastLED.show();
     delay(250);
@@ -178,7 +316,7 @@ void loop() {
   if (nowState.buttonSixClick) {
     fadingOut = false;
     nowState = {};
-    fill_solid(leds, NUM_LEDS, CRGB::Blue);
+    fill_solid(leds, numLeds, CRGB::Blue);
     FastLED.setBrightness(min<uint8_t>(gBrightness, 96));
     FastLED.show();
     delay(250);
@@ -233,7 +371,7 @@ void loop() {
         float k = 1.0f - (float)elapsed / FADE_OUT_MS;
         FastLED.setBrightness((uint8_t)(fadeOutFrom * k * k + 0.5f));
         FastLED.show();
-        delay(SHOW_DELAY_MS);
+        delay(showDelayMs);
         return;
       }
     }
@@ -253,5 +391,5 @@ void loop() {
   ui.update();
 
   FastLED.show();
-  delay(SHOW_DELAY_MS);
+  delay(showDelayMs);
 }
