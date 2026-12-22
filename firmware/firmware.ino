@@ -6,6 +6,7 @@
 #include "FSM.h"
 #include "UI.h"
 #include "MatterInput.h"
+#include "OtaManager.h"
 #include "Brightness.h"
 #include <Preferences.h>
 
@@ -59,6 +60,7 @@ FSM fsm(&nowState, effectSequence, nowEffect, leds, NUM_LEDS, toShowUI, favorite
 UI ui(leds, NUM_LEDS, toShowUI);
 
 MatterInput matter;
+OtaManager ota;
 uint8_t gBrightness = 255;      // итоговая яркость для фейдов анимаций
 uint8_t targetLevel = MT_LEVEL_MAX;   // level хаба; после перезагрузки — из NVS
 
@@ -116,6 +118,7 @@ static uint8_t colorSlot(int idx) {
 
 void setup() {
   Serial.begin(115200);
+  ota.begin();
   input.begin();
   favorites.begin();
 
@@ -171,6 +174,18 @@ void loop() {
     matter.decommission();
   }
 
+  // шестерное нажатие: ручной запуск обновления прошивки по Wi-Fi
+  if (nowState.buttonSixClick) {
+    fadingOut = false;
+    nowState = {};
+    fill_solid(leds, NUM_LEDS, CRGB::Blue);
+    FastLED.setBrightness(min<uint8_t>(gBrightness, 96));
+    FastLED.show();
+    delay(250);
+    FastLED.clear(true);
+    ota.triggerManual();
+  }
+
   MatterState ms;
   if (matter.take(ms)) {
     if (ms.onPending) applyPower(ms.on);
@@ -204,6 +219,7 @@ void loop() {
   }
 
   saveState();
+  ota.update(fsm.isOn(), fadingOut);
 
   if (!fsm.isOn()) {
     if (fadingOut) {

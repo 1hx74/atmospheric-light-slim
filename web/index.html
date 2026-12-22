@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Atmospheric Light Slim — Прошивальщик</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --desk: #d6cbb8;
+      --win-bg: #ebe3d3;
+      --paper: #f7f2e7;
+      --ink: #2b241d;
+      --ink-soft: #5c5144;
+      --bevel-hi: #fffdf7;
+      --bevel-mid: #c5baa4;
+      --bevel-lo: #7a6e5d;
+      --bevel-dark: #3a3228;
+      --title-a: #5a3825;
+      --title-b: #8c5a36;
+      --warm-accent: #b85d19;
+      --warm-glow: #f5b951;
+      --link: #7c3a14;
+      --link-visited: #5e3b4d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 26px 14px 40px;
+      color: var(--ink);
+      font-family: Verdana, Tahoma, "Geneva", sans-serif;
+      font-size: 13px;
+      line-height: 1.55;
+      background-color: var(--desk);
+      background-image:
+        radial-gradient(rgba(90, 56, 37, 0.08) 1px, transparent 0),
+        radial-gradient(rgba(255, 250, 238, 0.45) 1px, transparent 0);
+      background-size: 16px 16px;
+      background-position: 0 0, 8px 8px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .window {
+      width: 100%;
+      max-width: 650px;
+      background: var(--win-bg);
+      border-top: 2px solid var(--bevel-hi);
+      border-left: 2px solid var(--bevel-hi);
+      border-right: 2px solid var(--bevel-dark);
+      border-bottom: 2px solid var(--bevel-dark);
+      box-shadow:
+        inset -1px -1px 0 var(--bevel-lo),
+        inset 1px 1px 0 #f4eee1,
+        6px 6px 0 rgba(58, 50, 40, 0.22);
+    }
+
+    /* Classic title bar */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 7px;
+      background: linear-gradient(90deg, var(--title-a), var(--title-b));
+      color: #fdf6e9;
+      font-weight: bold;
+      font-size: 12px;
+      letter-spacing: 0.2px;
+      user-select: none;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .title-lamp {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ffcf6e;
+      border: 1px solid #3a2214;
+      box-shadow: 0 0 6px #ffbe4f;
+      flex-shrink: 0;
+    }
+
+    .title-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .win-controls {
+      display: flex;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .win-ctrl {
+      width: 16px;
+      height: 15px;
+      background: var(--win-bg);
+      color: var(--ink);
+      border-top: 1px solid var(--bevel-hi);
+      border-left: 1px solid var(--bevel-hi);
+      border-right: 1px solid var(--bevel-dark);
+      border-bottom: 1px solid var(--bevel-dark);
+      font-family: "Courier New", monospace;
+      font-size: 10px;
+      font-weight: bold;
+      line-height: 12px;
+      text-align: center;
+    }
+
+    /* Menu bar */
+    .menubar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px;
+      border-bottom: 1px solid var(--bevel-lo);
+      box-shadow: 0 1px 0 var(--bevel-hi);
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .menubar-links {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .menubar a {
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .menubar a:hover {
+      text-decoration: underline;
+      color: var(--link);
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .lang-switch button {
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 1px 5px;
+      font: inherit;
+      font-size: 11px;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+
+    .lang-switch button.active {
+      color: var(--ink);
+      font-weight: bold;
+      background: var(--paper);
+      border-top: 1px solid var(--bevel-lo);
+      border-left: 1px solid var(--bevel-lo);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 1px solid var(--bevel-hi);
+    }
+
+    /* Warm vintage garland strip */
+    .garland {
+      position: relative;
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-start;
+      padding: 10px 18px 6px;
+      background: #231c17;
+      border-bottom: 2px solid var(--bevel-dark);
+      overflow: hidden;
+    }
+
+    .garland::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 9px;
+      height: 2px;
+      background: #473a30;
+    }
+
+    .bulb {
+      position: relative;
+      width: 9px;
+      height: 13px;
+      margin-top: 3px;
+      border-radius: 50% 50% 45% 45%;
+      background: var(--c);
+      box-shadow: 0 0 8px 1px var(--c), 0 0 18px 2px var(--g);
+      animation: breathe 4.2s ease-in-out infinite;
+      animation-delay: var(--d);
+    }
+
+    .bulb::before {
+      content: "";
+      position: absolute;
+      top: -4px;
+      left: 2px;
+      width: 5px;
+      height: 4px;
+      background: #594b3e;
+      border-radius: 1px;
+    }
+
+    @keyframes breathe {
+      0%, 100% { opacity: 0.72; filter: brightness(0.95); }
+      50% { opacity: 1; filter: brightness(1.15); }
+    }
+
+    /* Content area */
+    .content {
+      padding: 16px 16px 14px;
+    }
+
+    .hero {
+      background: var(--paper);
+      border-top: 1px solid var(--bevel-lo);
+      border-left: 1px solid var(--bevel-lo);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 1px solid var(--bevel-hi);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      margin: 0 0 4px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 22px;
+      font-weight: normal;
+      color: #2f1f14;
+      letter-spacing: 0.2px;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 12px;
+      color: var(--ink-soft);
+      font-style: italic;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    fieldset {
+      margin: 0 0 14px;
+      padding: 12px 14px 13px;
+      border: 1px solid var(--bevel-lo);
+      box-shadow: 1px 1px 0 var(--bevel-hi) inset, 1px 1px 0 var(--bevel-hi);
+      background: rgba(247, 242, 231, 0.55);
+    }
+
+    fieldset:last-child { margin-bottom: 0; }
+
+    legend {
+      padding: 0 6px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 14px;
+      font-weight: bold;
+      color: var(--title-a);
+    }
+
+    p {
+      margin: 0 0 10px;
+    }
+
+    p:last-child { margin-bottom: 0; }
+
+    .btn-90s {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 16px;
+      background: var(--win-bg);
+      color: var(--ink);
+      font-family: Verdana, Tahoma, sans-serif;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      border-top: 2px solid var(--bevel-hi);
+      border-left: 2px solid var(--bevel-hi);
+      border-right: 2px solid var(--bevel-dark);
+      border-bottom: 2px solid var(--bevel-dark);
+      box-shadow: inset -1px -1px 0 var(--bevel-lo);
+    }
+
+    .btn-90s:hover {
+      background: #f2eadb;
+    }
+
+    .btn-90s:active {
+      border-top: 2px solid var(--bevel-dark);
+      border-left: 2px solid var(--bevel-dark);
+      border-right: 2px solid var(--bevel-hi);
+      border-bottom: 2px solid var(--bevel-hi);
+      box-shadow: inset 1px 1px 0 var(--bevel-lo);
+      padding: 8px 15px 6px 17px;
+    }
+
+    .btn-primary {
+      background: #e5c693;
+      color: #2b1a0c;
+    }
+
+    .btn-primary:hover {
+      background: #edd2a4;
+    }
+
+    .flash-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      margin-top: 10px;
+    }
+
+    .note {
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .pairing-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .code-readout {
+      background: #231d17;
+      color: #ffd384;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 16px;
+      font-weight: bold;
+      letter-spacing: 1.5px;
+      padding: 5px 12px;
+      border-top: 2px solid var(--bevel-dark);
+      border-left: 2px solid var(--bevel-dark);
+      border-right: 2px solid var(--bevel-hi);
+      border-bottom: 2px solid var(--bevel-hi);
+      text-shadow: 0 0 6px rgba(255, 200, 100, 0.35);
+      user-select: all;
+    }
+
+    .specs {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .specs td {
+      padding: 4px 6px;
+      border-bottom: 1px dotted var(--bevel-mid);
+      vertical-align: top;
+    }
+
+    .specs tr:last-child td { border-bottom: none; }
+
+    .specs td:first-child {
+      width: 125px;
+      font-family: "Courier New", Courier, monospace;
+      font-weight: bold;
+      color: var(--title-a);
+      white-space: nowrap;
+    }
+
+    code {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 12px;
+      background: var(--paper);
+      border: 1px solid var(--bevel-mid);
+      padding: 0 4px;
+    }
+
+    /* Classic status bar */
+    .statusbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 8px;
+      border-top: 1px solid var(--bevel-lo);
+      box-shadow: inset 0 1px 0 var(--bevel-hi);
+      font-size: 11px;
+      color: var(--ink-soft);
+      background: var(--win-bg);
+    }
+
+    .status-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 1px 7px;
+      border-top: 1px solid var(--bevel-lo);
+      border-left: 1px solid var(--bevel-lo);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 1px solid var(--bevel-hi);
+      background: #e5dcc9;
+    }
+
+    .led-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #5b8c5a;
+      border: 1px solid #2e4a2d;
+      box-shadow: 0 0 4px rgba(91, 140, 90, 0.7);
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 480px) {
+      body { padding: 10px 8px 24px; }
+      .content { padding: 12px; }
+      .specs td:first-child { width: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar">
+      <div class="titlebar-left">
+        <span class="title-lamp" aria-hidden="true"></span>
+        <span class="title-text">Atmospheric Light Slim — ESP32-C3 Flasher</span>
+      </div>
+      <div class="win-controls" aria-hidden="true">
+        <span class="win-ctrl">_</span>
+        <span class="win-ctrl">□</span>
+        <span class="win-ctrl">×</span>
+      </div>
+    </div>
+
+    <div class="menubar">
+      <div class="menubar-links">
+        <a href="https://github.com/1hx74/atmospheric-light-slim" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/1hx74/atmospheric-light-slim/releases/latest" target="_blank" rel="noopener" data-lang="ru">Релизы</a>
+        <a href="https://github.com/1hx74/atmospheric-light-slim/releases/latest" target="_blank" rel="noopener" data-lang="en" class="hidden">Releases</a>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" id="btn-ru" class="active">RU</button>
+        <button type="button" id="btn-en">EN</button>
+      </div>
+    </div>
+
+    <div class="garland" aria-hidden="true">
+      <span class="bulb" style="--c:#ffbe55;--g:rgba(255,190,85,0.45);--d:0s"></span>
+      <span class="bulb" style="--c:#e88554;--g:rgba(232,133,84,0.4);--d:-1.1s"></span>
+      <span class="bulb" style="--c:#ffe39a;--g:rgba(255,227,154,0.45);--d:-2.4s"></span>
+      <span class="bulb" style="--c:#f5a94c;--g:rgba(245,169,76,0.45);--d:-0.6s"></span>
+      <span class="bulb" style="--c:#d97448;--g:rgba(217,116,72,0.4);--d:-3.1s"></span>
+      <span class="bulb" style="--c:#ffd678;--g:rgba(255,214,120,0.45);--d:-1.8s"></span>
+      <span class="bulb" style="--c:#ffbe55;--g:rgba(255,190,85,0.45);--d:-2.9s"></span>
+    </div>
+
+    <main class="content">
+      <div class="hero">
+        <h1>Atmospheric Light Slim</h1>
+        <p class="subtitle" data-lang="ru">Тёплая умная гирлянда на ESP32-C3 SuperMini · Matter over Wi-Fi</p>
+        <p class="subtitle hidden" data-lang="en">Warm smart garland on ESP32-C3 SuperMini · Matter over Wi-Fi</p>
+      </div>
+
+      <fieldset>
+        <legend><span data-lang=\"ru\">Прошивка по USB</span><span data-lang=\"en\" class=\"hidden\">USB Firmware Flash</span></legend>
+
+        <p data-lang="ru">Подключите <strong>ESP32-C3 SuperMini</strong> кабелем USB-C к компьютеру и нажмите кнопку ниже. Сразу запишутся таблица разделов, мини-апдейтер и основная прошивка — все следующие обновления будут приходить сами по Wi-Fi.</p>
+        <p data-lang="en" class="hidden">Connect your <strong>ESP32-C3 SuperMini</strong> via USB-C and click below. This writes the partition table, mini-updater, and main firmware in one go — future updates arrive over Wi-Fi.</p>
+
+        <div class="flash-row">
+          <esp-web-install-button manifest="./manifest.json">
+            <button slot="activate" class="btn-90s btn-primary" type="button">
+              <span data-lang="ru">Прошить гирлянду</span>
+              <span data-lang="en" class="hidden">Flash Firmware</span>
+            </button>
+          </esp-web-install-button>
+          <span class="note" data-lang="ru">Chrome или Edge на компьютере. При первой прошивке отметьте «Erase device».</span>
+          <span class="note hidden" data-lang="en">Desktop Chrome or Edge required. Check “Erase device” on first flash.</span>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend><span data-lang=\"ru\">Подключение к Matter («Дом с Алисой»)</span><span data-lang=\"en\" class=\"hidden\">Matter Pairing</span></legend>
+
+        <p data-lang="ru">После включения загорится синий светодиод (<code>GPIO8</code>) — окно сопряжения открыто <strong>3 минуты</strong>. Код для добавления вручную:</p>
+        <p data-lang="en" class="hidden">After boot, the blue LED (<code>GPIO8</code>) lights up for a <strong>3-minute</strong> pairing window. Manual setup code:</p>
+
+        <div class="pairing-row">
+          <span class="code-readout" id="pairing-code">3497-011-2332</span>
+          <button type="button" class="btn-90s" id="copy-btn">
+            <span data-lang="ru">Скопировать</span>
+            <span data-lang="en" class="hidden">Copy</span>
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend><span data-lang=\"ru\">Памятка по сборке и кнопке BOOT</span><span data-lang=\"en\" class=\"hidden\">Wiring &amp; BOOT Button</span></legend>
+
+        <table class="specs" data-lang="ru">
+          <tr><td>Лента WS2812B</td><td>50 диодов: <code>5V → +5V</code>, <code>GND → GND</code>, <code>GPIO5 → 470 Ом → DIN</code></td></tr>
+          <tr><td>1× клик</td><td>Включить / выключить</td></tr>
+          <tr><td>2× / 3× клик</td><td>Следующий / предыдущий эффект</td></tr>
+          <tr><td>Удержание 2 с</td><td>Добавить или убрать из избранного</td></tr>
+          <tr><td>5× клик</td><td>Сбросить привязку Matter и открыть поиск (3 мин)</td></tr>
+          <tr><td>6× клик</td><td>Проверить и поставить обновление по Wi-Fi (OTA)</td></tr>
+        </table>
+
+        <table class="specs hidden" data-lang="en">
+          <tr><td>WS2812B Strip</td><td>50 LEDs: <code>5V → +5V</code>, <code>GND → GND</code>, <code>GPIO5 → 470 Ω → DIN</code></td></tr>
+          <tr><td>1× click</td><td>Power on / off</td></tr>
+          <tr><td>2× / 3× click</td><td>Next / previous effect</td></tr>
+          <tr><td>2 s hold</td><td>Toggle favorite</td></tr>
+          <tr><td>5× click</td><td>Reset Matter pairing &amp; reopen window (3 min)</td></tr>
+          <tr><td>6× click</td><td>Check &amp; install Wi-Fi OTA update</td></tr>
+        </table>
+      </fieldset>
+    </main>
+
+    <footer class="statusbar">
+      <span class="status-cell">
+        <span class="led-dot" aria-hidden="true"></span>
+        <span id="ver-status">ESP32-C3 • Matter</span>
+      </span>
+      <span class="status-cell">1hx74 / atmospheric-light-slim</span>
+    </footer>
+  </div>
+
+  <script>
+    let lang = (navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en";
+    const btnRu = document.getElementById("btn-ru");
+    const btnEn = document.getElementById("btn-en");
+    const copyBtn = document.getElementById("copy-btn");
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      btnRu.classList.toggle("active", lang === "ru");
+      btnEn.classList.toggle("active", lang === "en");
+      document.querySelectorAll("[data-lang]").forEach(el => {
+        el.classList.toggle("hidden", el.getAttribute("data-lang") !== lang);
+      });
+    }
+
+    btnRu.addEventListener("click", () => { lang = "ru"; applyLang(); });
+    btnEn.addEventListener("click", () => { lang = "en"; applyLang(); });
+    applyLang();
+
+    async function copyCode() {
+      try {
+        await navigator.clipboard.writeText("3497-011-2332");
+        const prevHtml = copyBtn.innerHTML;
+        copyBtn.textContent = lang === "ru" ? "Готово!" : "Copied!";
+        setTimeout(() => { copyBtn.innerHTML = prevHtml; applyLang(); }, 1200);
+      } catch (_) {}
+    }
+
+    copyBtn.addEventListener("click", copyCode);
+    document.getElementById("pairing-code").addEventListener("click", copyCode);
+
+    fetch("./manifest.json")
+      .then(r => r.ok ? r.json() : null)
+      .then(m => {
+        if (m && m.version) {
+          document.getElementById("ver-status").textContent = "v" + m.version + " • ESP32-C3 • Matter";
+        }
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

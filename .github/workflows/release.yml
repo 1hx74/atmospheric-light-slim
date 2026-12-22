@@ -1,0 +1,153 @@
+name: Build, Release & Web Flasher
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v1.0.0); leave empty to build Pages only"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+            UPLOAD_RELEASE="true"
+          elif [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+            UPLOAD_RELEASE="true"
+          else
+            TAG="v0.0.0-dev"
+            UPLOAD_RELEASE="false"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "upload_release=${UPLOAD_RELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core 3.3.10 and FastLED
+        shell: bash
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.10
+          arduino-cli lib install "FastLED@3.10.10"
+
+      - name: Compile mini-updater
+        shell: bash
+        run: |
+          arduino-cli compile             --fqbn esp32:esp32:esp32c3:PartitionScheme=custom,CDCOnBoot=cdc             --output-dir dist/updater             updater
+
+      - name: Compile main firmware
+        shell: bash
+        run: |
+          arduino-cli compile             --fqbn esp32:esp32:esp32c3:PartitionScheme=custom,CDCOnBoot=cdc             --build-property 'compiler.cpp.extra_flags=-DFW_VERSION="${{ steps.ver.outputs.version }}"'             --output-dir dist/firmware             firmware
+
+      - name: Assemble release & GitHub Pages artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release dist/pages
+
+          CORE_DIR=$(find "$HOME/.arduino15/packages/esp32/hardware/esp32/3.3.10" -maxdepth 0 -type d)
+          BOOT_APP0="${CORE_DIR}/tools/partitions/boot_app0.bin"
+          ESPTOOL=$(find "$HOME/.arduino15/packages/esp32/tools/esptool_py" -name "esptool" -type f | head -n 1)
+
+          cp dist/firmware/firmware.ino.bin dist/release/firmware.bin
+          cp dist/updater/updater.ino.bin dist/release/updater.bin
+
+          "${ESPTOOL}" --chip esp32c3 merge-bin             -o dist/release/atmospheric-light-slim-merged.bin             --flash-mode keep --flash-freq keep --flash-size keep             0x0 dist/updater/updater.ino.bootloader.bin             0x8000 dist/updater/updater.ino.partitions.bin             0xe000 "${BOOT_APP0}"             0x10000 dist/release/updater.bin             0x140000 dist/release/firmware.bin
+
+          SHA256=$(sha256sum dist/release/firmware.bin | awk '{print $1}')
+          SIZE=$(stat -c%s dist/release/firmware.bin)
+          VERSION="${{ steps.ver.outputs.version }}"
+          TAG="${{ steps.ver.outputs.tag }}"
+
+          cat > dist/release/version.json <<EOF
+          {
+            "version": "${VERSION}",
+            "url": "https://github.com/${{ github.repository }}/releases/download/${TAG}/firmware.bin",
+            "sha256": "${SHA256}",
+            "size": ${SIZE}
+          }
+          EOF
+
+          cp -r web/* dist/pages/
+          cp dist/updater/updater.ino.bootloader.bin dist/pages/bootloader.bin
+          cp dist/updater/updater.ino.partitions.bin dist/pages/partitions.bin
+          cp "${BOOT_APP0}" dist/pages/boot_app0.bin
+          cp dist/release/updater.bin dist/pages/updater.bin
+          cp dist/release/firmware.bin dist/pages/firmware.bin
+          cp dist/release/version.json dist/pages/version.json
+
+          cat > dist/pages/manifest.json <<EOF
+          {
+            "name": "Atmospheric Light Slim",
+            "version": "${VERSION}",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32-C3",
+                "parts": [
+                  { "path": "bootloader.bin", "offset": 0 },
+                  { "path": "partitions.bin", "offset": 32768 },
+                  { "path": "boot_app0.bin", "offset": 57344 },
+                  { "path": "updater.bin", "offset": 65536 },
+                  { "path": "firmware.bin", "offset": 1310720 }
+                ]
+              }
+            ]
+          }
+          EOF
+
+      - name: Upload assets to GitHub Release
+        if: steps.ver.outputs.upload_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh release upload "${{ steps.ver.outputs.tag }}"             dist/release/firmware.bin             dist/release/updater.bin             dist/release/version.json             dist/release/atmospheric-light-slim-merged.bin             --clobber
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
