@@ -5,6 +5,7 @@
 #include <app/server/Server.h>
 #include <platform/ConnectivityManager.h>
 #include <WiFi.h>
+#include <Preferences.h>
 #include <esp_wifi.h>
 #include <esp_mac.h>
 #include <math.h>
@@ -43,6 +44,125 @@ static uint32_t fabricRemovedAt = 0;
 
 static uint32_t modeAt = 0;
 static uint32_t modeWait = 0;
+static uint8_t pendingHue = 0;
+static uint8_t pendingSat = 0;
+static bool pendingHasHS = false;
+
+constexpr uint8_t MT_COLOR_SLOTS      = 18;
+constexpr uint8_t MT_COLOR_TOL        = 2;   // допуск по H и S (0..254) при обучении слота
+constexpr uint8_t MT_COLOR_LEARN_HITS = 3;   // 3 совпадения -> запомнить цвет для слота
+constexpr uint8_t MT_CMAP_VER         = 2;
+constexpr uint8_t MT_CT_TOL           = 3;   // допуск по mireds при обучении CT-режима
+
+static const uint8_t kHueZoneVal[6] = {0, 42, 85, 127, 170, 212}; // R, Y, G, C, B, M (0..254)
+static const uint8_t kRowSat[3]     = {254, 128, 50};             // ряды насыщенности: макс, сред, мин
+static const uint16_t kCtMid[4]     = {390, 271, 208, 168};       // середины зон CT: ~2564K, 3690K, 4808K, 5952K
+
+struct ColorMapBlob {
+    uint8_t ver;
+    uint32_t mask;                  // бит s = 1, если слот s (0..17) обучен
+    uint8_t hue[MT_COLOR_SLOTS];
+    uint8_t sat[MT_COLOR_SLOTS];
+    uint8_t ctMask;                 // бит m = 1, если CT-режим m (0..3) обучен
+    uint16_t ctMireds[4];
+};
+
+struct ColorCandidate {
+    uint8_t hue;
+    uint8_t sat;
+    uint8_t count;
+};
+
+static ColorMapBlob colorMap = {MT_CMAP_VER, 0, {}, {}, 0, {}};
+static ColorCandidate colorCand[MT_COLOR_SLOTS] = {};
+struct CtCandidate { uint16_t mireds; uint8_t count; };
+static CtCandidate ctCand[4] = {};
+static uint16_t pendingCt = 0;   // mireds последней CT-команды (0 — нет)
+
+static uint16_t ctMireds(uint8_t m) {
+    return (colorMap.ctMask & (1 << m)) ? colorMap.ctMireds[m] : kCtMid[m];
+}
+
+static uint8_t hueDist(uint8_t a, uint8_t b) {
+    uint8_t d = a > b ? a - b : b - a;
+    uint8_t wrap = d <= 254 ? (uint8_t)(254 - d) : 0;
+    return d < wrap ? d : wrap;
+}
+
+static uint8_t absDiff(uint8_t a, uint8_t b) {
+    return a > b ? a - b : b - a;
+}
+
+static void getSlotColor(uint8_t slot, uint8_t& hue, uint8_t& sat) {
+    if (slot < MT_COLOR_SLOTS && (colorMap.mask & (1UL << slot))) {
+        hue = colorMap.hue[slot];
+        sat = colorMap.sat[slot];
+        return;
+    }
+    uint8_t row = slot / 6;
+    uint8_t hueIdx = slot % 6;
+    hue = kHueZoneVal[hueIdx];
+    sat = kRowSat[row < 3 ? row : 0];
+}
+
+static void loadColorMap() {
+    colorMap = {MT_CMAP_VER, 0, {}, {}, 0, {}};
+    memset(colorCand, 0, sizeof(colorCand));
+    memset(ctCand, 0, sizeof(ctCand));
+    Preferences prefs;
+    if (!prefs.begin("garland", true)) return;
+    ColorMapBlob b;
+    bool ok = prefs.getBytes("cmap", &b, sizeof(b)) == sizeof(b)
+           && b.ver == MT_CMAP_VER
+           && (b.mask & ~((1UL << MT_COLOR_SLOTS) - 1)) == 0
+           && (b.ctMask & ~0x0F) == 0;
+    prefs.end();
+    if (!ok) return;
+    for (uint8_t s = 0; s < MT_COLOR_SLOTS; s++) {
+        if ((b.mask & (1UL << s)) && (b.hue[s] > 254 || b.sat[s] > 254)) {
+            b.mask &= ~(1UL << s);
+        }
+    }
+    colorMap = b;
+}
+
+static void saveColorMap() {
+    Preferences prefs;
+    if (!prefs.begin("garland", false)) return;
+    prefs.putBytes("cmap", &colorMap, sizeof(colorMap));
+    prefs.end();
+}
+
+static void observeSlotColor(uint8_t slot, uint8_t h, uint8_t s) {
+    if (slot >= MT_COLOR_SLOTS) return;
+    if (h > 254) h = 254;
+    if (s > 254) s = 254;
+
+    uint8_t curH, curS;
+    getSlotColor(slot, curH, curS);
+    if (hueDist(h, curH) <= MT_COLOR_TOL && absDiff(s, curS) <= MT_COLOR_TOL) {
+        colorCand[slot].count = 0;
+        return;
+    }
+
+    ColorCandidate& c = colorCand[slot];
+    if (c.count > 0 && hueDist(h, c.hue) <= MT_COLOR_TOL && absDiff(s, c.sat) <= MT_COLOR_TOL) {
+        c.count++;
+    } else {
+        c.hue = h;
+        c.sat = s;
+        c.count = 1;
+    }
+
+    if (c.count >= MT_COLOR_LEARN_HITS) {
+        colorMap.hue[slot] = h;
+        colorMap.sat[slot] = s;
+        colorMap.mask |= (1UL << slot);
+        c.count = 0;
+        saveColorMap();
+        MT_LOG("[MATTER] Learned slot %u -> H=%u S=%u\r\n", slot, h, s);
+    }
+}
 
 static uint8_t curColorMode = 2;    // 0 = HS, 1 = XY, 2 = ColorTemperature
 static uint8_t curHue = 0;
@@ -77,8 +197,22 @@ static int hsMode(uint8_t hue, uint8_t sat) {
     return MT_MODE_COLOR0 + row * 6 + hueZone;
 }
 
-// XY -> слот цвета 4..21 (на случай, если контроллер пришлёт XY вместо H/S)
-static int xyMode(uint16_t xi, uint16_t yi, uint8_t* v) {
+// то же для CT-режимов 0..3: 3 одинаковые (±MT_CT_TOL) температуры -> запомнить
+static void observeCt(uint8_t m, uint16_t mir) {
+    CtCandidate& c = ctCand[m];
+    if (abs((int)mir - (int)ctMireds(m)) <= MT_CT_TOL) { c.count = 0; return; }
+    if (c.count && abs((int)mir - (int)c.mireds) <= MT_CT_TOL) c.count++;
+    else c = {mir, 1};
+    if (c.count < MT_COLOR_LEARN_HITS) return;
+    colorMap.ctMireds[m] = mir;
+    colorMap.ctMask |= 1 << m;
+    c.count = 0;
+    saveColorMap();
+    MT_LOG("[MATTER] Learned CT mode %u -> %u mired\r\n", m, mir);
+}
+
+// XY -> слот цвета 4..21 + эквивалентные H/S (0..254) (на случай, если контроллер пришлёт XY вместо H/S)
+static int xyMode(uint16_t xi, uint16_t yi, uint8_t* v, uint8_t& outH, uint8_t& outS) {
     float x = xi / 65535.0f, y = yi / 65535.0f;
     if (y <= 0.0f) return -1;
     float X = x / y, Z = (1.0f - x - y) / y;
@@ -101,18 +235,24 @@ static int xyMode(uint16_t xi, uint16_t yi, uint8_t* v) {
     if (h < 0) h += 360;
     int hueZone = ((h + 30) % 360) / 60;
     int s = 255 - mn;
+    outH = (uint8_t)((h * 254 + 180) / 360);
+    outS = (uint8_t)((254 * (mx - mn) + mx / 2) / mx);
     return MT_MODE_COLOR0 + (s < 87 ? 2 : s < 171 ? 1 : 0) * 6 + hueZone;
 }
 
 // Вызывать под mtMux
 // В Matter ColorControl-атрибуты приходят только при реальной смене цвета/температуры
 // (OnOff и LevelControl их не дёргают), а повторный выбор того же режима отфильтрует FSM::selectMode.
-static void pushMode(int mode, uint32_t wait) {
+static void pushMode(int mode, uint32_t wait, bool hasHS = false, uint8_t h = 0, uint8_t s = 0) {
     if (mode < 0) return;
     shared.mode = (uint8_t)mode;
     shared.modePending = true;
     modeAt = millis();
     modeWait = wait;
+    pendingHasHS = hasHS;
+    pendingHue = h;
+    pendingSat = s;
+    pendingCt = 0;
 }
 
 class GarlandMatterLight : public MatterEnhancedColorLight {
@@ -162,6 +302,7 @@ public:
                         MT_LOG("[MATTER] CT=%u mired -> mode=%d on=%u lvl=%u\r\n", mireds, mode, shared.on, shared.level);
                         portENTER_CRITICAL(&mtMux);
                         pushMode(mode, 0);
+                        pendingCt = mireds;
                         portEXIT_CRITICAL(&mtMux);
                     } else if (attribute_id == 0x0000 || attribute_id == 0x0001) { // CurrentHue / CurrentSaturation
                         if (attribute_id == 0x0000) {
@@ -180,7 +321,7 @@ public:
                             MT_LOG("[MATTER] HS=%u,%u -> mode=%d wait=%lu on=%u lvl=%u\r\n", curHue, curSat, mode, (unsigned long)wait, shared.on, shared.level);
                             portENTER_CRITICAL(&mtMux);
                             shared.r = rgb.r; shared.g = rgb.g; shared.b = rgb.b;
-                            pushMode(mode, wait);
+                            pushMode(mode, wait, true, curHue, curSat);
                             portEXIT_CRITICAL(&mtMux);
                         }
                     } else if (attribute_id == 0x0003 || attribute_id == 0x0004) { // CurrentX / CurrentY
@@ -193,13 +334,14 @@ public:
                         }
                         if (curColorMode != 2) {
                             uint8_t v[3] = {255, 255, 255};
-                            int mode = (seenX != 0xFFFF && seenY != 0xFFFF) ? xyMode(seenX, seenY, v) : -1;
+                            uint8_t xyH = 0, xyS = 0;
+                            int mode = (seenX != 0xFFFF && seenY != 0xFFFF) ? xyMode(seenX, seenY, v, xyH, xyS) : -1;
                             uint32_t wait = (xyFresh == 3) ? 0 : MT_HS_WAIT_MS;
                             if (xyFresh == 3) xyFresh = 0;
                             MT_LOG("[MATTER] XY=%u,%u -> mode=%d wait=%lu on=%u lvl=%u\r\n", seenX, seenY, mode, (unsigned long)wait, shared.on, shared.level);
                             portENTER_CRITICAL(&mtMux);
                             shared.r = v[0]; shared.g = v[1]; shared.b = v[2];
-                            pushMode(mode, wait);
+                            pushMode(mode, wait, true, xyH, xyS);
                             portEXIT_CRITICAL(&mtMux);
                         }
                     }
@@ -304,6 +446,7 @@ void MatterInput::begin(bool on, uint8_t level) {
     setStatusLed(false);
 
     fillIdsFromMac();
+    loadColorMap();
 
 #if HAS_MATTER_IDENTITY_API
     Matter.setVendorName("Atmospheric");
@@ -372,9 +515,20 @@ bool MatterInput::take(MatterState& out) {
         }
     }
 
+    bool learnColor = false;
+    uint8_t learnSlot = 0, learnH = 0, learnS = 0;
+
     portENTER_CRITICAL(&mtMux);
     bool mode = shared.modePending && (int32_t)(millis() - modeAt) >= (int32_t)modeWait;
     shared.modePending &= !mode;
+    if (mode && pendingHasHS && shared.mode >= MT_MODE_COLOR0 && shared.mode < MT_MODE_COLOR0 + MT_COLOR_SLOTS) {
+        learnColor = true;
+        learnSlot = shared.mode - MT_MODE_COLOR0;
+        learnH = pendingHue;
+        learnS = pendingSat;
+    }
+    uint16_t learnCt = mode && shared.mode <= MT_MODE_HW ? pendingCt : 0;
+    if (mode) { pendingHasHS = false; pendingCt = 0; }
     bool fixLvl = levelFixPending;
     levelFixPending = false;
     out = shared;
@@ -383,6 +537,11 @@ bool MatterInput::take(MatterState& out) {
     shared.onPending = false;
     shared.lightPending = false;
     portEXIT_CRITICAL(&mtMux);
+
+    if (learnColor) {
+        observeSlotColor(learnSlot, learnH, learnS);
+    }
+    if (learnCt) observeCt(out.mode, learnCt);
 
     if (fixLvl && started && !standalone) {
         uint16_t ep = mtLight.getEndPointId();
@@ -408,11 +567,7 @@ void MatterInput::setLocalOn(bool on) {
 }
 
 void MatterInput::reportLocalMode(uint8_t mode) {
-    static const uint16_t ctMid[] = {390, 271, 208, 168};             // середины зон: ~2564K, 3690K, 4808K, 5952K
-    static const uint8_t hueZoneVal[6] = {0, 42, 85, 127, 170, 212}; // R, Y, G, C, B, M (0..254)
-    static const uint8_t rowSat[3] = {254, 128, 50};                 // ряды насыщенности: макс, сред, мин
-
-    if (mode > MT_MODE_HW && (mode < MT_MODE_COLOR0 || mode >= MT_MODE_COLOR0 + 18)) return;
+    if (mode > MT_MODE_HW && (mode < MT_MODE_COLOR0 || mode >= MT_MODE_COLOR0 + MT_COLOR_SLOTS)) return;
 
     portENTER_CRITICAL(&mtMux);
     shared.mode = mode;
@@ -425,13 +580,10 @@ void MatterInput::reportLocalMode(uint8_t mode) {
     if (mode <= MT_MODE_HW) {
         curColorMode = 2;
         setColorModeAttr(2);      // ColorTemperature
-        mtLight.setColorTemperature(ctMid[mode]);
+        mtLight.setColorTemperature(ctMireds(mode));
     } else {
         uint8_t slot = mode - MT_MODE_COLOR0;
-        uint8_t row = slot / 6;
-        uint8_t hueIdx = slot % 6;
-        curHue = hueZoneVal[hueIdx];
-        curSat = rowSat[row < 3 ? row : 0];
+        getSlotColor(slot, curHue, curSat);
         hsFresh = 0;
         curColorMode = 0;
         setColorModeAttr(0);      // Hue/Saturation

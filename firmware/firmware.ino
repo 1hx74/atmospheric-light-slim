@@ -20,6 +20,7 @@
 #define BOARD_MA      300       // ESP32-C3 с Wi-Fi/Matter, пики
 #define BRIGHT_TAU_MS 250       // сглаживание level
 #define BRIGHT_FLOOR  0.15f     // 1% Алисы = 15% яркости, 100% = 100%
+#define FADE_OUT_MS   200       // быстрое плавное гашение при выключении
 #define SAVE_DELAY_MS 1500      // запись состояния в NVS через 1,5 с после последнего изменения
 
 #define NUM_LEDS 50
@@ -73,16 +74,30 @@ Preferences statePrefs;
 
 constexpr uint32_t SHOW_DELAY_MS = (NUM_LEDS * 30UL + 300) / 1000 + 1;
 
-// вкл/выкл ленты; выкл — один чёрный кадр, дальше рендера нет
-void applyPower(bool on) {
+bool fadingOut = false;
+uint32_t fadeOutStart = 0;
+uint8_t fadeOutFrom = 0;
+
+// вкл/выкл ленты; при штатном выключении — быстрое плавное гашение (без фейда на холодном старте)
+void applyPower(bool on, bool fade = true) {
   if (on == fsm.isOn()) return;
   fsm.setPower(on);
   if (on) {
+    fadingOut = false;
     toShowUI[static_cast<int>(UIAnimation::LOAD_EFFECT)] += 1;   // плавное появление
     ui.update();   // старт LoadAnim до первого кадра эффекта
   } else {
     ui.reset();
     FastLED.setDither(0);
+    if (fade) {
+      fadeOutFrom = FastLED.getBrightness();
+      if (fadeOutFrom > 0) {
+        fadingOut = true;
+        fadeOutStart = millis();
+        return;
+      }
+    }
+    fadingOut = false;
     FastLED.setBrightness(gBrightness);   // фейды UI могли оставить другую
     FastLED.clear(true);
   }
@@ -116,7 +131,7 @@ void setup() {
          && saved.idx < EFFECT_COUNT && saved.level >= MT_LEVEL_MIN && saved.level <= MT_LEVEL_MAX;
   if (!ok) saved = {SAVED_VER, 1, MT_LEVEL_MAX, MT_MODE_NONE, 0};
   targetLevel = saved.level;
-  if (!saved.on) applyPower(false);
+  if (!saved.on) applyPower(false, false);
   if (saved.mode != MT_MODE_NONE) {
     bool ny = saved.mode == MT_MODE_NY;
     fsm.restore(saved.mode, saved.idx, ny ? newYearPack : halloweenPack,
@@ -146,6 +161,7 @@ void loop() {
 
   // пятерное нажатие: сброс подключения к хабу (в любом состоянии: вкл/выкл/standalone)
   if (nowState.buttonFiveClick) {
+    fadingOut = false;
     nowState = {};
     fill_solid(leds, NUM_LEDS, CRGB::Red);
     FastLED.setBrightness(min<uint8_t>(gBrightness, 96));
@@ -190,6 +206,21 @@ void loop() {
   saveState();
 
   if (!fsm.isOn()) {
+    if (fadingOut) {
+      uint32_t elapsed = millis() - fadeOutStart;
+      if (elapsed >= FADE_OUT_MS) {
+        fadingOut = false;
+        FastLED.setDither(0);
+        FastLED.setBrightness(gBrightness);
+        FastLED.clear(true);
+      } else {
+        float k = 1.0f - (float)elapsed / FADE_OUT_MS;
+        FastLED.setBrightness((uint8_t)(fadeOutFrom * k * k + 0.5f));
+        FastLED.show();
+        delay(SHOW_DELAY_MS);
+        return;
+      }
+    }
     delay(OFF_POLL_MS);     // лента чёрная, ничего не рисуем и не шлём
     return;
   }
