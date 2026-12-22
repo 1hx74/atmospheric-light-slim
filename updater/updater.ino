@@ -347,6 +347,7 @@ void setup() {
   setLed(false);
 
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
   prefs.begin("ota", false);
   ota1 = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
 

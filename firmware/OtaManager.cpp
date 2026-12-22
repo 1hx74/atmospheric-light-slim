@@ -8,6 +8,7 @@ static constexpr uint32_t HEALTH_CONFIRM_MS = 30000UL;
 static constexpr uint32_t FIRST_CHECK_DELAY_MS = 5UL * 60UL * 1000UL;
 static constexpr uint32_t CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;
 static constexpr uint32_t LOW_HEAP_RETRY_MS = 5UL * 60UL * 1000UL;
+static constexpr uint32_t OFF_SETTLE_MS = 3000UL;
 static constexpr uint32_t MIN_FREE_HEAP = 55000UL;
 static constexpr uint32_t MIN_MAX_ALLOC_HEAP = 35000UL;
 static constexpr size_t MAX_MANIFEST_BYTES = 2048;
@@ -106,7 +107,6 @@ void OtaManager::begin() {
 void OtaManager::setAutoEnabled(bool en) {
   autoEnabled = en;
   prefs.putUChar("auto", en ? 1 : 0);
-  if (!en) otaPending = false;
 }
 
 void OtaManager::update(bool stripOn, bool fadingOut) {
@@ -124,14 +124,19 @@ void OtaManager::update(bool stripOn, bool fadingOut) {
     Serial.printf("[OTA] confirmed healthy boot (%s)\n", FW_VERSION);
   }
 
-  if (!autoEnabled) return;
+  if (!autoEnabled || strcmp(FW_VERSION, "0.0.0-dev") == 0) return;
 
-  if (otaPending && !stripOn && !fadingOut) {
-    startUpdater(false);
+  // HTTPS-проверку делаем только при выключенной ленте, чтобы TLS не фризил анимацию
+  if (stripOn || fadingOut) {
+    offSinceMs = 0;
     return;
   }
+  if (offSinceMs == 0) {
+    offSinceMs = now;
+    return;
+  }
+  if (now - offSinceMs < OFF_SETTLE_MS) return;
 
-  if (otaPending || strcmp(FW_VERSION, "0.0.0-dev") == 0) return;
   if (!WiFi.isConnected()) return;
   if ((int32_t)(now - nextCheckMs) < 0) return;
 
@@ -142,11 +147,7 @@ void OtaManager::update(bool stripOn, bool fadingOut) {
 
   nextCheckMs = now + CHECK_INTERVAL_MS;
   if (checkForUpdate()) {
-    if (!stripOn && !fadingOut) {
-      startUpdater(false);
-    } else {
-      otaPending = true;
-    }
+    startUpdater(false);
   }
 }
 

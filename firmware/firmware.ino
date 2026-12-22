@@ -114,7 +114,6 @@ static void handleSerialConfigLine(char* line) {
   if (strcmp(line, "CFG GET") == 0) {
     Serial.printf("CFG LEDS=%u AUTO_OTA=%u VER=%s\n",
                   (unsigned)numLeds, ota.isAutoEnabled() ? 1u : 0u, FW_VERSION);
-    Serial.flush();
     return;
   }
 
@@ -137,7 +136,6 @@ static void handleSerialConfigLine(char* line) {
       uint32_t v = 0;
       if (!parseUintStrict(tok + 5, v) || v < MIN_LEDS || v > MAX_LEDS) {
         Serial.println("CFG ERR");
-        Serial.flush();
         return;
       }
       hasLeds = true;
@@ -146,21 +144,18 @@ static void handleSerialConfigLine(char* line) {
       uint32_t v = 0;
       if (!parseUintStrict(tok + 9, v) || v > 1) {
         Serial.println("CFG ERR");
-        Serial.flush();
         return;
       }
       hasAuto = true;
       newAuto = (v != 0);
     } else {
       Serial.println("CFG ERR");
-      Serial.flush();
       return;
     }
   }
 
   if (!hasLeds && !hasAuto) {
     Serial.println("CFG ERR");
-    Serial.flush();
     return;
   }
 
@@ -178,7 +173,6 @@ static void handleSerialConfigLine(char* line) {
                 (unsigned)(hasLeds ? newLeds : numLeds),
                 ota.isAutoEnabled() ? 1u : 0u,
                 needReboot ? 1u : 0u);
-  Serial.flush();
 
   if (needReboot) {
     delay(150);
@@ -248,6 +242,7 @@ static uint8_t colorSlot(int idx) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);   // не блокировать loop() при USB без Serial Monitor
   ota.begin();
   input.begin();
   favorites.begin();

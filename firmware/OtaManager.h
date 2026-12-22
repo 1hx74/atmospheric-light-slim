@@ -22,9 +22,9 @@ private:
   bool supported = false;
   bool autoEnabled = true;
   bool needHealthConfirm = false;
-  bool otaPending = false;
   uint32_t bootMs = 0;
   uint32_t nextCheckMs = 0;
+  uint32_t offSinceMs = 0;
 
   void startUpdater(bool manual);
   bool checkForUpdate();
