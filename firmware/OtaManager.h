@@ -22,6 +22,7 @@ private:
   bool supported = false;
   bool autoEnabled = true;
   bool needHealthConfirm = false;
+  bool needHwConfirm = false;
   uint32_t bootMs = 0;
   uint32_t nextCheckMs = 0;
   uint32_t offSinceMs = 0;

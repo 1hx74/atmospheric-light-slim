@@ -4,7 +4,8 @@
 #include <HTTPClient.h>
 #include <esp_ota_ops.h>
 
-static constexpr uint32_t HEALTH_CONFIRM_MS = 30000UL;
+static constexpr uint32_t HW_CONFIRM_MS = 5000UL;      // bootloader rollback window (catches setup()/early crashes)
+static constexpr uint32_t HEALTH_CONFIRM_MS = 20000UL;  // NVS 3-strike window (catches runtime crash loops)
 static constexpr uint32_t FIRST_CHECK_DELAY_MS = 5UL * 60UL * 1000UL;
 static constexpr uint32_t CHECK_INTERVAL_MS = 24UL * 60UL * 60UL * 1000UL;
 static constexpr uint32_t LOW_HEAP_RETRY_MS = 5UL * 60UL * 1000UL;
@@ -96,6 +97,7 @@ void OtaManager::begin() {
       return;
     }
     needHealthConfirm = true;
+    needHwConfirm = true;
   } else {
     esp_ota_mark_app_valid_cancel_rollback();
     if (prefs.getString("cur_ver", "") != FW_VERSION) prefs.putString("cur_ver", FW_VERSION);
@@ -114,10 +116,15 @@ void OtaManager::update(bool stripOn, bool fadingOut) {
 
   uint32_t now = millis();
 
-  if (needHealthConfirm && (now - bootMs >= HEALTH_CONFIRM_MS)) {
+  if (needHwConfirm && (now - bootMs >= HW_CONFIRM_MS)) {
     esp_ota_mark_app_valid_cancel_rollback();
+    needHwConfirm = false;
+  }
+
+  if (needHealthConfirm && (now - bootMs >= HEALTH_CONFIRM_MS)) {
     prefs.putUChar("verify", 0);
     prefs.putUChar("tries", 0);
+    prefs.putUChar("rec_tries", 0);
     prefs.putString("cur_ver", FW_VERSION);
     if (strcmp(FW_VERSION, "0.0.0-dev") != 0) prefs.putString("good_ver", FW_VERSION);
     needHealthConfirm = false;

@@ -760,23 +760,29 @@
 
       try {
         await port.open({ baudRate: 115200 });
-        await new Promise(r => setTimeout(r, 120));
+        // DTR=1: HWCDC sees an open terminal; RTS=0: never pull EN (no reset)
+        await port.setSignals({ dataTerminalReady: true, requestToSend: false }).catch(() => {});
+        await new Promise(r => setTimeout(r, 150));
 
         const encoder = new TextEncoder();
-        writer = port.writable.getWriter();
-        await writer.write(encoder.encode("\n" + cmd + "\n"));
-        writer.releaseLock();
-        writer = null;
+        const send = async () => {
+          const w = port.writable.getWriter();
+          try { await w.write(encoder.encode("\n" + cmd + "\n")); } finally { w.releaseLock(); }
+        };
+        await send();
 
         reader = port.readable.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         let timedOut = false;
 
+        // board may have rebooted on port open (~1 s): resend once
+        const retry = setTimeout(() => { send().catch(() => {}); }, 1200);
         timer = setTimeout(() => {
           timedOut = true;
+          clearTimeout(retry);
           if (reader) reader.cancel().catch(() => {});
-        }, 3000);
+        }, 4500);
 
         while (true) {
           const { value, done } = await reader.read();
@@ -862,8 +868,8 @@
         } else if (res.err === "timeout") {
           setCfgStatus(
             "err",
-            "Плата не ответила за 3 с. Убедитесь, что прошита свежая версия прошивки.",
-            "Board did not reply within 3 s. Make sure the latest firmware is flashed."
+            "Плата не ответила за 5 с. Убедитесь, что прошита свежая версия прошивки.",
+            "Board did not reply within 5 s. Make sure the latest firmware is flashed."
           );
         } else {
           setCfgStatus("err", "Не удалось прочитать ответ платы.", "Failed to read board response.");
@@ -904,8 +910,8 @@
         } else if (res.err === "timeout") {
           setCfgStatus(
             "err",
-            "Плата не ответила за 3 с. Убедитесь, что прошита свежая версия прошивки.",
-            "Board did not reply within 3 s. Make sure the latest firmware is flashed."
+            "Плата не ответила за 5 с. Убедитесь, что прошита свежая версия прошивки.",
+            "Board did not reply within 5 s. Make sure the latest firmware is flashed."
           );
         } else {
           setCfgStatus("err", "Плата отклонила настройки.", "Board rejected the settings.");

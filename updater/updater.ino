@@ -15,6 +15,7 @@ struct Manifest {
 };
 
 static constexpr int STATUS_LED_PIN = 8; // ESP32-C3 SuperMini blue LED (active LOW)
+static constexpr int BOOT_BTN_PIN = 9;   // BOOT button (active LOW)
 static constexpr uint32_t LED_BLINK_MS = 120;
 static constexpr uint32_t WIFI_TIMEOUT_MS = 25000;
 static constexpr uint32_t RETRY_DELAY_MS = 15000;
@@ -43,12 +44,15 @@ static void tickLed(uint32_t periodMs = LED_BLINK_MS) {
   }
 }
 
-static void waitWithBlink(uint32_t ms, uint32_t periodMs) {
+// returns true if BOOT (GPIO9) was pressed during the wait
+static bool waitWithBlink(uint32_t ms, uint32_t periodMs) {
   uint32_t start = millis();
   while (millis() - start < ms) {
+    if (digitalRead(BOOT_BTN_PIN) == LOW) return true;
     tickLed(periodMs);
     delay(10);
   }
+  return false;
 }
 
 static bool isOta1Intact() {
@@ -344,6 +348,7 @@ static bool flashFirmware(const Manifest& m, bool rollback) {
 void setup() {
   esp_ota_mark_app_valid_cancel_rollback();
   pinMode(STATUS_LED_PIN, OUTPUT);
+  pinMode(BOOT_BTN_PIN, INPUT_PULLUP);
   setLed(false);
 
   Serial.begin(115200);
@@ -404,10 +409,19 @@ void loop() {
   }
 
   if (mode == 0 && badVer.length() > 0 && m.version == badVer) {
-    Serial.printf("[OTA] skipping rolled-back version %s\n", m.version.c_str());
-    if (intact) bootOta1();
-    waitWithBlink(BAD_VER_WAIT_MS, 1000);
-    return;
+    if (intact) {
+      Serial.printf("[OTA] skipping rolled-back version %s\n", m.version.c_str());
+      bootOta1();
+    }
+    // ota_1 has nothing bootable: one automatic re-flash, then wait (BOOT press forces a retry)
+    uint8_t rec = prefs.getUChar("rec_tries", 0);
+    if (rec >= 1) {
+      Serial.printf("[OTA] %s keeps failing, press BOOT to retry\n", m.version.c_str());
+      if (!waitWithBlink(BAD_VER_WAIT_MS, 1000)) return;
+    }
+    prefs.putUChar("rec_tries", rec + 1);
+    prefs.remove("bad_ver");
+    Serial.printf("[OTA] no working firmware, re-flashing %s\n", m.version.c_str());
   }
 
   bool shouldFlash = !intact;
