@@ -8,7 +8,7 @@ public:
     LoadAnim() {
         t_prepare = 0;      // prepare мгновенный
         t_run     = 0;      // RUN не используется
-        t_restore = 1800;   // плавное появление
+        t_restore = 200;   // плавное появление
         fadeDither = DISABLE_DITHER;   // dither подсвечивает все тусклые пиксели разом (Wave): рывок на старте
     }
 

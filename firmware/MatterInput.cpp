@@ -3,6 +3,7 @@
 #include <esp_arduino_version.h>
 #include <Matter.h>
 #include <app/server/Server.h>
+#include <app/InteractionModelEngine.h>
 #include <platform/ConnectivityManager.h>
 #include <WiFi.h>
 #include <Preferences.h>
@@ -27,6 +28,8 @@
 #define MT_HS_WAIT_MS         30       // ждать второй атрибут пары H/S (или X/Y), если пришёл только один
 #define MT_PAIR_HINT_MS       30000UL  // период повтора кода сопряжения в Serial, пока идёт поиск
 #define MT_FABRIC_RM_DELAY_MS 500UL    // пауза после RemoveFabric, чтобы хаб получил ACK до перезагрузки
+#define MT_HUB_POLL_MS        250UL    // период проверки активной CASE-сессии / подписки хаба
+#define MT_HUB_BLINK_MS       500UL    // период полуволны мигания синего диода в ожидании хаба
 
 static portMUX_TYPE mtMux = portMUX_INITIALIZER_UNLOCKED;
 static MatterState shared = {true, MT_LEVEL_MAX, 255, 255, 255, false, false, MT_MODE_NONE, false};
@@ -38,6 +41,10 @@ static bool standalone = false;
 static bool wasCommissioned = false;
 static uint32_t pairStartMs = 0;
 static uint32_t lastHintMs = 0;
+static bool hubConnected = false;
+static volatile uint32_t lastHubPollMs = 0;
+static uint32_t ledBlinkStartMs = 0;
+static bool statusLedOn = false;
 
 static volatile bool fabricRemovedPending = false;
 static uint32_t fabricRemovedAt = 0;
@@ -177,7 +184,52 @@ static char gSerial[32];
 static char gUnique[32];
 
 static inline void setStatusLed(bool on) {
+    statusLedOn = on;
     digitalWrite(MT_STATUS_LED_PIN, on ? LOW : HIGH);   // active LOW на ESP32-C3 SuperMini
+}
+
+// Истинная связь с хабом: Wi-Fi/Thread поднят И есть активная CASE-сессия или Matter-подписка хаба.
+// Неблокирующая проверка (chip_stack_lock(0)): если стек занят, сохраняем предыдущее состояние до следующего опроса.
+static bool checkHubConnected() {
+    if (!Matter.isDeviceConnected()) return false;
+    auto st = esp_matter::lock::chip_stack_lock(0);
+    if (st == esp_matter::lock::FAILED) return hubConnected;
+
+    bool connected = false;
+    chip::Server::GetInstance().GetSecureSessionManager().GetSecureSessions().ForEachSession(
+        [&connected](chip::Transport::SecureSession *session) {
+            if (session && session->IsCASESession() && session->IsActiveSession()) {
+                connected = true;
+                return chip::Loop::Break;
+            }
+            return chip::Loop::Continue;
+        });
+
+    if (!connected) {
+        auto *ime = chip::app::InteractionModelEngine::GetInstance();
+        if (ime && ime->GetNumActiveReadHandlers(chip::app::ReadHandler::InteractionType::Subscribe) > 0) {
+            connected = true;
+        }
+    }
+
+    if (st == esp_matter::lock::SUCCESS) {
+        esp_matter::lock::chip_stack_unlock();
+    }
+    return connected;
+}
+
+static void updateStatusLed(uint32_t now) {
+    bool wantOn = false;
+    if (started && !standalone) {
+        if (!wasCommissioned) {
+            wantOn = true;   // поиск нового хаба (окно 3 мин): постоянное свечение
+        } else if (!hubConnected) {
+            wantOn = (((now - ledBlinkStartMs) / MT_HUB_BLINK_MS) & 1U) == 0;   // ждём связь с хабом: мигаем
+        }
+    }
+    if (wantOn != statusLedOn) {
+        setStatusLed(wantOn);
+    }
 }
 
 // 4 равные зоны по кельвинам 2000..6500: избранное, демо, новый год, хеллоуин
@@ -430,7 +482,7 @@ static void onMatterEvent(matterEvent_t ev, const chip::DeviceLayer::ChipDeviceE
         ev == MATTER_OPERATIONAL_NETWORK_ENABLED) {
         tuneWifi();
     } else if (ev == MATTER_COMMISSIONING_COMPLETE) {
-        setStatusLed(false);
+        lastHubPollMs = 0;   // перепроверить связь с хабом на ближайшем цикле
     } else if (ev == MATTER_FABRIC_REMOVED) {
         // Хаб (Алиса) удалил устройство: если фабрик не осталось — чистим и Wi-Fi/NVS через decommission()
         if (!Matter.isDeviceCommissioned()) {
@@ -472,12 +524,15 @@ void MatterInput::begin(bool on, uint8_t level) {
     started = true;
     standalone = false;
     wasCommissioned = Matter.isDeviceCommissioned();
+    hubConnected = false;
     pairStartMs = millis();
     lastHintMs = pairStartMs;
+    lastHubPollMs = 0;
+    ledBlinkStartMs = pairStartMs;
 
     if (wasCommissioned) {
-        setStatusLed(false);
-        Serial.println("[MATTER] Already commissioned.");
+        setStatusLed(true);   // начнём мигать, пока хаб не установит активную CASE-сессию
+        Serial.println("[MATTER] Already commissioned, waiting for hub...");
     } else {
         setStatusLed(true);
         printPairingInfo();
@@ -492,20 +547,36 @@ bool MatterInput::take(MatterState& out) {
     }
 
     if (started && !standalone) {
+        uint32_t now = millis();
         bool comm = Matter.isDeviceCommissioned();
         if (comm != wasCommissioned) {
             wasCommissioned = comm;
             if (comm) {
-                setStatusLed(false);
-                Serial.println("[MATTER] Commissioned!");
+                hubConnected = checkHubConnected();
+                lastHubPollMs = now;
+                ledBlinkStartMs = now;
+                Serial.println(hubConnected ? "[MATTER] Commissioned & hub connected!" : "[MATTER] Commissioned, waiting for hub...");
             } else if (!fabricRemovedPending) {
-                pairStartMs = millis();
-                lastHintMs = pairStartMs;
-                setStatusLed(true);
+                hubConnected = false;
+                pairStartMs = now;
+                lastHintMs = now;
                 printPairingInfo();
             }
-        } else if (!comm) {
-            uint32_t now = millis();
+        } else if (comm) {
+            if (lastHubPollMs == 0 || (uint32_t)(now - lastHubPollMs) >= MT_HUB_POLL_MS) {
+                lastHubPollMs = now;
+                bool conn = checkHubConnected();
+                if (conn != hubConnected) {
+                    hubConnected = conn;
+                    if (!conn) {
+                        ledBlinkStartMs = now;
+                        Serial.println("[MATTER] Hub disconnected -> waiting for hub...");
+                    } else {
+                        Serial.println("[MATTER] Hub connected.");
+                    }
+                }
+            }
+        } else {
             if (now - pairStartMs >= MT_PAIR_TIMEOUT_MS) {
                 enterStandalone();
             } else if (now - lastHintMs >= MT_PAIR_HINT_MS) {
@@ -513,6 +584,7 @@ bool MatterInput::take(MatterState& out) {
                 printPairingInfo();
             }
         }
+        updateStatusLed(now);
     }
 
     bool learnColor = false;
