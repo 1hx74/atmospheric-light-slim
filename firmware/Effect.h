@@ -1,0 +1,17 @@
+#pragma once
+#include <Arduino.h>
+#include <FastLED.h>
+
+/*
+  To write an effect, inherit from this class.
+  begin(leds, num_leds) — start; leds is the strip, num_leds is its length.
+  update(value) — every frame; value is the encoder (speed or color).
+*/
+
+class Effect {
+public:
+
+  virtual ~Effect() {}
+  virtual void begin(CRGB* leds, int num_leds) {}      // called when the effect starts
+  virtual void update(uint16_t value) = 0;
+};

@@ -1,0 +1,210 @@
+#include <Arduino.h>
+#define FL_ESP32_LEGACY_CLOCKLESS_USE_RMT 1   // C6: по умолчанию PARLIO (глючит), берём RMT; на C3 также использует RMT
+#include <FastLED.h>
+#include "Input.h"
+#include "EffectSequence.h"
+#include "FSM.h"
+#include "UI.h"
+#include "MatterInput.h"
+#include "Brightness.h"
+#include <Preferences.h>
+
+// ESP32-C3 SuperMini
+#define P_BUTTON   BOOT_PIN     // встроенная кнопка BOOT (GPIO9, INPUT_PULLUP, active LOW)
+
+#define OFF_POLL_MS 20          // период опроса кнопки при выключенной ленте
+
+#define LIMIT_MA      2000      // лимит тока БП 5 В
+#define LED_CH_MA     20        // WS2812: 20 мА на канал
+#define LED_DARK_MA   1
+#define BOARD_MA      300       // ESP32-C3 с Wi-Fi/Matter, пики
+#define BRIGHT_TAU_MS 250       // сглаживание level
+#define BRIGHT_FLOOR  0.15f     // 1% Алисы = 15% яркости, 100% = 100%
+#define SAVE_DELAY_MS 1500      // запись состояния в NVS через 1,5 с после последнего изменения
+
+#define NUM_LEDS 50
+#define DATA_PIN 5              // GPIO5
+
+CRGB leds[NUM_LEDS];
+
+InputState nowState;
+Input input(&nowState, P_BUTTON);
+
+// индексы: 0 Firefly, 1 Bulbs, 2 Wave, 3 Vintage, 4 Neo, 5 Aurora
+// подборка: {эффект, value крутилки} — своё значение, не из избранного
+const PackEntry newYearPack[] = {
+    {3, 512},   // Vintage — ретро-гирлянда (value не влияет)
+    {1, 323},   // Bulbs — красный/оранжевый, ~700 мс
+    {5, 870},   // Aurora — золото
+    {5, 512},   // Aurora — медь
+    {2, 128},   // Wave — тёплый оранжевый
+};
+const PackEntry halloweenPack[] = {
+    {5, 1023},  // Aurora — лава
+    {2, 771},   // Wave — фиолетовый
+    {5,  395},  // Aurora — слива
+    {1, 753},   // Bulbs — красный/оранжевый, ~1500 мс
+    {2, 128},   // Wave — оранжевый
+};
+
+EffectSequence effectSequence;
+Effect* nowEffect = nullptr;
+
+Favorites favorites;
+uint8_t toShowUI[5];
+
+FSM fsm(&nowState, effectSequence, nowEffect, leds, NUM_LEDS, toShowUI, favorites);
+
+UI ui(leds, NUM_LEDS, toShowUI);
+
+MatterInput matter;
+uint8_t gBrightness = 255;      // итоговая яркость для фейдов анимаций
+uint8_t targetLevel = MT_LEVEL_MAX;   // level хаба; после перезагрузки — из NVS
+
+// потолок: вся лента белая на полную = лимит БП
+constexpr uint32_t LED_MA = LIMIT_MA - BOARD_MA - NUM_LEDS * LED_DARK_MA;
+constexpr uint8_t ceilingBrightness = min<uint32_t>(255, 255UL * LED_MA / (NUM_LEDS * 3 * LED_CH_MA));
+
+// состояние, переживающее пропадание питания (NVS "garland", отдельно от Matter и избранного)
+struct Saved { uint8_t ver, on, level, mode, idx; };
+constexpr uint8_t SAVED_VER = 1;
+Saved saved;
+Preferences statePrefs;
+
+constexpr uint32_t SHOW_DELAY_MS = (NUM_LEDS * 30UL + 300) / 1000 + 1;
+
+// вкл/выкл ленты; выкл — один чёрный кадр, дальше рендера нет
+void applyPower(bool on) {
+  if (on == fsm.isOn()) return;
+  fsm.setPower(on);
+  if (on) {
+    toShowUI[static_cast<int>(UIAnimation::LOAD_EFFECT)] += 1;   // плавное появление
+    ui.update();   // старт LoadAnim до первого кадра эффекта
+  } else {
+    ui.reset();
+    FastLED.setDither(0);
+    FastLED.setBrightness(gBrightness);   // фейды UI могли оставить другую
+    FastLED.clear(true);
+  }
+}
+
+// слот цвета ряда 0 (макс. насыщенность) для эффекта из избранного; иначе нечего сообщать
+static uint8_t colorSlot(int idx) {
+  int k = 0;
+  for (int i = 0; i < EFFECT_COUNT; i++) {
+    if (!favorites.has(i)) continue;
+    if (i == idx) return MT_MODE_COLOR0 + k;
+    k++;
+  }
+  return MT_MODE_NONE;
+}
+
+void setup() {
+  Serial.begin(115200);
+  input.begin();
+  favorites.begin();
+
+  FastLED.addLeds<WS2812, DATA_PIN, GRB>(leds, NUM_LEDS);
+  FastLED.setDither(0);
+
+  gBrightness = ceilingBrightness;
+  FastLED.setBrightness(gBrightness);
+
+  // последнее состояние: выключенная остаётся выключенной, без анимаций
+  statePrefs.begin("garland", false);
+  bool ok = statePrefs.getBytes("s", &saved, sizeof(saved)) == sizeof(saved) && saved.ver == SAVED_VER
+         && saved.idx < EFFECT_COUNT && saved.level >= MT_LEVEL_MIN && saved.level <= MT_LEVEL_MAX;
+  if (!ok) saved = {SAVED_VER, 1, MT_LEVEL_MAX, MT_MODE_NONE, 0};
+  targetLevel = saved.level;
+  if (!saved.on) applyPower(false);
+  if (saved.mode != MT_MODE_NONE) {
+    bool ny = saved.mode == MT_MODE_NY;
+    fsm.restore(saved.mode, saved.idx, ny ? newYearPack : halloweenPack,
+                ny ? sizeof(newYearPack)/sizeof(newYearPack[0]) : sizeof(halloweenPack)/sizeof(halloweenPack[0]));
+  }
+
+  matter.begin(saved.on, saved.level);   // не блокирует: стек в своей задаче
+  uint8_t m = saved.mode == MT_MODE_MANUAL ? colorSlot(saved.idx) : saved.mode;
+  if (m != MT_MODE_NONE) matter.reportLocalMode(m);   // Алиса видит восстановленный режим
+}
+
+// пишем в NVS только изменившееся состояние, после SAVE_DELAY_MS покоя
+void saveState() {
+  static Saved last;
+  static uint32_t changedAt = 0;
+  Saved s = {SAVED_VER, fsm.isOn(), targetLevel, fsm.mode(), (uint8_t)effectSequence.index()};
+  if (s.mode == MT_MODE_NONE || !memcmp(&s, &saved, sizeof(s))) return;   // ещё LOAD / без изменений
+  if (memcmp(&s, &last, sizeof(s))) { last = s; changedAt = millis(); return; }
+  if (millis() - changedAt < SAVE_DELAY_MS) return;
+  statePrefs.putBytes("s", &s, sizeof(s));
+  saved = s;
+}
+
+
+void loop() {
+  input.update();
+
+  // пятерное нажатие: сброс подключения к хабу (в любом состоянии: вкл/выкл/standalone)
+  if (nowState.buttonFiveClick) {
+    nowState = {};
+    fill_solid(leds, NUM_LEDS, CRGB::Red);
+    FastLED.setBrightness(min<uint8_t>(gBrightness, 96));
+    FastLED.show();
+    delay(250);
+    FastLED.clear(true);
+    matter.decommission();
+  }
+
+  MatterState ms;
+  if (matter.take(ms)) {
+    if (ms.onPending) applyPower(ms.on);
+    if (ms.lightPending) targetLevel = ms.level;
+    if (ms.modePending) {
+      const PackEntry* p = ms.mode == MT_MODE_NY ? newYearPack : ms.mode == MT_MODE_HW ? halloweenPack : nullptr;
+      uint8_t n = ms.mode == MT_MODE_NY ? sizeof(newYearPack)/sizeof(newYearPack[0])
+                : ms.mode == MT_MODE_HW ? sizeof(halloweenPack)/sizeof(halloweenPack[0]) : 0;
+      fsm.selectMode(ms.mode, p, n);
+    }
+  }
+
+  // level сглаживаем по времени; яркость: 15%..100% потолка, квадратичная кривая
+  static float level = targetLevel;
+  static uint32_t lastMs = 0;
+  uint32_t now = millis();
+  float dt = min<uint32_t>(now - lastMs, 100);
+  lastMs = now;
+  if (!fsm.isOn() || fabsf(targetLevel - level) < 0.5f) level = targetLevel;
+  else level += (targetLevel - level) * dt / (BRIGHT_TAU_MS + dt);
+  float x = max(0.0f, level - 1) / (MT_LEVEL_MAX - 1);
+  float bright = ceilingBrightness * (BRIGHT_FLOOR + (1 - BRIGHT_FLOOR) * x * x);
+  gBrightness = bright + 0.5f;
+
+  // одиночное нажатие: тоггл вкл/выкл в любом режиме (с отчётом в Matter)
+  if (nowState.buttonClick) {
+    bool nextOn = !fsm.isOn();
+    nowState = {};          // клик только переключает питание
+    applyPower(nextOn);
+    matter.setLocalOn(nextOn);
+  }
+
+  saveState();
+
+  if (!fsm.isOn()) {
+    delay(OFF_POLL_MS);     // лента чёрная, ничего не рисуем и не шлём
+    return;
+  }
+
+  fsm.update();
+  uint8_t lm = fsm.takeLocalReport();
+  if (lm == MT_MODE_MANUAL) lm = colorSlot(effectSequence.index());
+  if (lm != MT_MODE_NONE) matter.reportLocalMode(lm);
+
+  static uint8_t phase = 0;
+  phase += 167;
+  uint8_t whole = bright;
+  FastLED.setBrightness(whole + ((bright - whole) * 256 > phase));
+  ui.update();
+
+  FastLED.show();
+  delay(SHOW_DELAY_MS);
+}
