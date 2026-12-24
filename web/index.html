@@ -57,6 +57,8 @@
         inset -1px -1px 0 var(--bevel-lo),
         inset 1px 1px 0 #f4eee1,
         6px 6px 0 rgba(58, 50, 40, 0.22);
+      /* 1px gap so the inner bevel stays visible around titlebar, content and status bar */
+      padding: 1px;
     }
 
     /* Classic title bar */
@@ -117,6 +119,29 @@
       font-weight: bold;
       line-height: 12px;
       text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .win-ctrl svg,
+    .bc-x svg {
+      display: block;
+      overflow: visible;
+      fill: currentColor;
+    }
+
+    /* Disabled caption buttons: etched Win95 look */
+    .win-ctrl-off {
+      color: var(--bevel-lo);
+      text-shadow: 1px 1px 0 var(--bevel-hi);
+      pointer-events: none;
+      cursor: default;
+    }
+
+    .win-ctrl-off svg {
+      /* crisp 1px etched highlight down-right, like Win95 disabled caption glyphs */
+      filter: drop-shadow(1px 1px 0 var(--bevel-hi));
     }
 
     /* Menu bar */
@@ -332,6 +357,73 @@
       color: var(--ink-soft);
     }
 
+    .code-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+
+    button.code-readout {
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: filter 0.12s;
+    }
+
+    button.code-readout:hover { filter: brightness(1.25); }
+
+    button.code-readout:active {
+      border-top: 2px solid var(--bevel-hi);
+      border-left: 2px solid var(--bevel-hi);
+      border-right: 2px solid var(--bevel-dark);
+      border-bottom: 2px solid var(--bevel-dark);
+      color: #f0c270;
+    }
+
+    button.code-readout:focus-visible {
+      outline: 1px dotted #ffd384;
+      outline-offset: -5px;
+    }
+
+    .bc-manual { cursor: pointer; }
+    .bc-manual:hover { color: var(--title-a); }
+    .bc-manual:active { color: var(--warm-accent); }
+
+    /* Classic rectangular tooltip, YouTube-style dwell, anchored at the cursor */
+    .copy-tip {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 1100;
+      padding: 3px 7px;
+      background: #faf0d7;
+      color: var(--ink);
+      border: 1px solid var(--bevel-lo);
+      border-radius: 0;
+      box-shadow: 2px 2px 5px rgba(58, 50, 40, 0.22);
+      font-family: Tahoma, Verdana, sans-serif;
+      font-size: 11px;
+      line-height: 1.4;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .copy-tip .tip-done { display: none; }
+    .copy-tip.copied .tip-hover { display: none; }
+    .copy-tip.copied .tip-done { display: inline; }
+
+    .copy-tip .tip-link { display: none; }
+    .copy-tip.link .tip-hover,
+    .copy-tip.link .tip-done { display: none; }
+    .copy-tip.link-gh .tip-link-gh,
+    .copy-tip.link-rel .tip-link-rel { display: inline; }
+
+    .copy-tip.show {
+      opacity: 1;
+      visibility: visible;
+    }
+
     .pairing-row {
       display: flex;
       flex-wrap: wrap;
@@ -477,9 +569,43 @@
     }
 
     .cfg-check input {
-      margin-top: 2px;
-      accent-color: var(--title-a);
+      -webkit-appearance: none;
+      appearance: none;
+      position: relative;
+      flex-shrink: 0;
+      width: 14px;
+      height: 14px;
+      margin: 1px 0 0;
+      padding: 0;
+      border-radius: 0;
+      background: var(--paper);
+      border-top: 1px solid var(--bevel-lo);
+      border-left: 1px solid var(--bevel-lo);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 1px solid var(--bevel-hi);
+      box-shadow: inset 1px 1px 0 var(--bevel-dark), inset -1px -1px 0 var(--bevel-mid);
       cursor: pointer;
+    }
+
+    .cfg-check input:checked {
+      background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http%3A//www.w3.org/2000/svg'%20width='10'%20height='10'%20viewBox='0%200%2010%2010'%20shape-rendering='crispEdges'%3E%3Cpath%20d='M7%201h1v1h-1zM8%201h1v1h-1zM6%202h1v1h-1zM7%202h1v1h-1zM8%202h1v1h-1zM5%203h1v1h-1zM6%203h1v1h-1zM7%203h1v1h-1zM0%204h1v1h-1zM4%204h1v1h-1zM5%204h1v1h-1zM6%204h1v1h-1zM0%205h1v1h-1zM1%205h1v1h-1zM3%205h1v1h-1zM4%205h1v1h-1zM5%205h1v1h-1zM0%206h1v1h-1zM1%206h1v1h-1zM2%206h1v1h-1zM3%206h1v1h-1zM4%206h1v1h-1zM1%207h1v1h-1zM2%207h1v1h-1zM3%207h1v1h-1zM2%208h1v1h-1z'%20fill='%231b1510'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: 10px 10px;
+    }
+
+    .cfg-check input:active {
+      background-color: var(--win-bg);
+    }
+
+    .cfg-check input:focus-visible {
+      outline: 1px dotted var(--ink);
+      outline-offset: 2px;
+    }
+
+    .cfg-check input:disabled {
+      background-color: var(--win-bg);
+      cursor: not-allowed;
     }
 
     .cfg-actions {
@@ -506,6 +632,193 @@
     .cfg-status.ok { color: #2a4d28; }
     .cfg-status.err { color: #7c241b; }
 
+    /* Floating Matter barcode window (Windows 95/98 style) */
+    .bc-win {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 1000;
+      width: min(420px, calc(100vw - 20px));
+      background: var(--win-bg);
+      border-top: 2px solid var(--bevel-hi);
+      border-left: 2px solid var(--bevel-hi);
+      border-right: 2px solid var(--bevel-dark);
+      border-bottom: 2px solid var(--bevel-dark);
+      box-shadow:
+        inset -1px -1px 0 var(--bevel-lo),
+        inset 1px 1px 0 #f4eee1,
+        5px 5px 0 rgba(58, 50, 40, 0.28);
+      /* 1px gap so the inner bevel stays visible around titlebar and content */
+      padding: 1px;
+    }
+
+    .bc-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 5px 4px 7px;
+      background: linear-gradient(90deg, var(--title-a), var(--title-b));
+      color: #fdf6e9;
+      font-weight: bold;
+      font-size: 12px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) and (min-width: 641px) {
+      .bc-titlebar { cursor: move; touch-action: none; }
+    }
+
+    .bc-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      white-space: nowrap;
+    }
+
+    .bc-title > span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bc-x {
+      position: relative;
+      flex-shrink: 0;
+      width: 18px;
+      height: 16px;
+      padding: 0;
+      background: var(--win-bg);
+      color: var(--ink);
+      border-top: 1px solid var(--bevel-hi);
+      border-left: 1px solid var(--bevel-hi);
+      border-right: 1px solid var(--bevel-dark);
+      border-bottom: 1px solid var(--bevel-dark);
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      font-weight: bold;
+      line-height: 13px;
+      text-align: center;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Invisible enlarged tap target (~38x36 px) for fingers */
+    .bc-x::after {
+      content: "";
+      position: absolute;
+      inset: -10px;
+    }
+
+    .bc-x:active {
+      border-top: 1px solid var(--bevel-dark);
+      border-left: 1px solid var(--bevel-dark);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 1px solid var(--bevel-hi);
+    }
+
+    /* Transparent modal shield: blocks the main window without darkening the desktop */
+    .bc-shield {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: transparent;
+    }
+
+    /* Classic modal attention flash (~600 ms, 4 blinks) */
+    .bc-flash .bc-titlebar { animation: bc-flash-title 0.6s steps(1, end); }
+    .bc-flash #barcode-close { animation: bc-flash-close 0.6s steps(1, end); }
+
+    @keyframes bc-flash-title {
+      0%, 25%, 50%, 75% { background: linear-gradient(90deg, #b9a98c, #d2c3a6); color: #6b5d4b; }
+      12.5%, 37.5%, 62.5%, 87.5%, 100% { background: linear-gradient(90deg, var(--title-a), var(--title-b)); color: #fdf6e9; }
+    }
+
+    @keyframes bc-flash-close {
+      0%, 25%, 50%, 75% {
+        background: var(--warm-glow);
+        outline: 1px dotted var(--ink);
+        outline-offset: -5px;
+        box-shadow: inset -1px -1px 0 var(--bevel-lo), 0 0 0 1px var(--warm-accent);
+      }
+    }
+
+    .bc-body { padding: 12px; }
+
+    .bc-sticker {
+      position: relative;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--ink);
+      outline: 1px solid var(--ink);
+      outline-offset: -4px;
+      padding: 9px 12px 8px;
+    }
+
+    .bc-sticker-head,
+    .bc-sticker-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 10px;
+      font-weight: bold;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+
+    .bc-sticker-head {
+      border-bottom: 1px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 7px;
+    }
+
+    .bc-sticker-foot {
+      border-top: 1px solid var(--ink);
+      padding-top: 4px;
+      margin-top: 3px;
+      font-weight: normal;
+    }
+
+    .bc-sticker svg {
+      display: block;
+      width: 100%;
+      height: 58px;
+    }
+
+    .bc-manual {
+      text-align: center;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 16px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin: 3px 0 2px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .bc-hint {
+      margin: 10px 2px 0;
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .bc-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 400px) {
+      .bc-sticker-head, .bc-sticker-foot { font-size: 9px; }
+    }
+
     .hidden { display: none !important; }
 
     @media (max-width: 480px) {
@@ -523,9 +836,9 @@
         <span class="title-text">Atmospheric Light Slim — ESP32-C3 Flasher</span>
       </div>
       <div class="win-controls" aria-hidden="true">
-        <span class="win-ctrl">_</span>
-        <span class="win-ctrl">□</span>
-        <span class="win-ctrl">×</span>
+        <span class="win-ctrl win-ctrl-off"><svg width="9" height="9" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect x="1" y="6" width="6" height="2"/></svg></span>
+        <span class="win-ctrl win-ctrl-off"><svg width="9" height="9" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect x="0" y="0" width="9" height="2"/><rect x="0" y="2" width="1" height="6"/><rect x="8" y="2" width="1" height="6"/><rect x="0" y="7" width="9" height="1"/></svg></span>
+        <span class="win-ctrl"><svg width="8" height="7" viewBox="0 0 8 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect x="0" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/><rect x="1" y="1" width="2" height="1"/><rect x="5" y="1" width="2" height="1"/><rect x="2" y="2" width="4" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="2" y="4" width="4" height="1"/><rect x="1" y="5" width="2" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="0" y="6" width="2" height="1"/><rect x="6" y="6" width="2" height="1"/></svg></span>
       </div>
     </div>
 
@@ -618,10 +931,13 @@
         <p data-lang="en" class="hidden">After boot, the blue LED (<code>GPIO8</code>) lights up for a <strong>3-minute</strong> pairing window. Manual setup code:</p>
 
         <div class="pairing-row">
-          <span class="code-readout" id="pairing-code">3497-011-2332</span>
-          <button type="button" class="btn-90s" id="copy-btn">
-            <span data-lang="ru">Скопировать</span>
-            <span data-lang="en" class="hidden">Copy</span>
+          <span class="code-wrap">
+            <button type="button" class="code-readout" id="pairing-code" aria-label="Скопировать код 3497-011-2332">3497-011-2332</button>
+            <span class="copy-tip" id="copy-tip" role="status" aria-live="polite"><span class="tip-hover"><span data-lang="ru">Скопировать</span><span data-lang="en" class="hidden">Copy</span></span><span class="tip-done"><span data-lang="ru">Скопировано!</span><span data-lang="en" class="hidden">Copied!</span></span><span class="tip-link tip-link-gh"><span data-lang="ru">Открыть репозиторий на GitHub</span><span data-lang="en" class="hidden">Open repository on GitHub</span></span><span class="tip-link tip-link-rel"><span data-lang="ru">Открыть страницу релизов</span><span data-lang="en" class="hidden">Open releases page</span></span></span>
+          </span>
+          <button type="button" class="btn-90s" id="barcode-btn" aria-haspopup="dialog" aria-controls="barcode-win">
+            <span data-lang="ru">Штрихкод</span>
+            <span data-lang="en" class="hidden">Barcode</span>
           </button>
         </div>
       </fieldset>
@@ -658,11 +974,42 @@
     </footer>
   </div>
 
+  <div class="bc-shield hidden" id="barcode-shield" aria-hidden="true"></div>
+
+  <div class="bc-win hidden" id="barcode-win" aria-modal="true" role="dialog" aria-labelledby="barcode-title">
+    <div class="bc-titlebar" id="barcode-titlebar">
+      <div class="bc-title">
+        <span class="title-lamp" aria-hidden="true"></span>
+        <span id="barcode-title"><span data-lang="ru">Штрихкод Matter</span><span data-lang="en" class="hidden">Matter Barcode</span></span>
+      </div>
+      <button type="button" class="bc-x" id="barcode-x" aria-label="Закрыть / Close"><svg width="8" height="7" viewBox="0 0 8 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect x="0" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/><rect x="1" y="1" width="2" height="1"/><rect x="5" y="1" width="2" height="1"/><rect x="2" y="2" width="4" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="2" y="4" width="4" height="1"/><rect x="1" y="5" width="2" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="0" y="6" width="2" height="1"/><rect x="6" y="6" width="2" height="1"/></svg></button>
+    </div>
+    <div class="bc-body">
+      <div class="bc-sticker">
+        <div class="bc-sticker-head"><span>ATMOSPHERIC LIGHT SLIM</span><span>MATTER PAIRING</span></div>
+        <div id="barcode-svg"></div>
+        <div class="bc-manual" id="barcode-manual" role="button" tabindex="0">3497-011-2332</div>
+        <div class="bc-sticker-foot"><span>ESP32-C3 · 5V 2A MAX</span><span>MT:Y.K9042C00KA0648G00</span></div>
+      </div>
+      <p class="bc-hint" data-lang="ru">Наведи камеру в «Доме с Алисой» или введи цифры вручную.</p>
+      <p class="bc-hint hidden" data-lang="en">Point the camera in “Home with Alice”, or enter the digits manually.</p>
+      <div class="bc-actions">
+        <button type="button" class="btn-90s" id="barcode-copy">
+          <span data-lang="ru">Копировать код</span>
+          <span data-lang="en" class="hidden">Copy Code</span>
+        </button>
+        <button type="button" class="btn-90s" id="barcode-close">
+          <span data-lang="ru">Закрыть</span>
+          <span data-lang="en" class="hidden">Close</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let lang = (navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en";
     const btnRu = document.getElementById("btn-ru");
     const btnEn = document.getElementById("btn-en");
-    const copyBtn = document.getElementById("copy-btn");
 
     function applyLang() {
       document.documentElement.lang = lang;
@@ -677,17 +1024,285 @@
     btnEn.addEventListener("click", () => { lang = "en"; applyLang(); });
     applyLang();
 
-    async function copyCode() {
+    const pairingCode = document.getElementById("pairing-code");
+    const copyTip = document.getElementById("copy-tip");
+    const bcManual = document.getElementById("barcode-manual");
+    let copyTipTimer = null;
+
+    async function writeClipboard(text) {
       try {
-        await navigator.clipboard.writeText("3497-011-2332");
-        const prevHtml = copyBtn.innerHTML;
-        copyBtn.textContent = lang === "ru" ? "Готово!" : "Copied!";
-        setTimeout(() => { copyBtn.innerHTML = prevHtml; applyLang(); }, 1200);
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.cssText = "position:fixed;opacity:0;left:-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch (_) { return false; }
+    }
+
+    // YouTube-style dwell tooltip: appears where the mouse stops, stays frozen, hides on leave
+    const TIP_DWELL_MS = 450;
+    const TIP_OFFSET_Y = 16;
+    let tipDwellTimer = null;
+    let tipHideTimer = null;
+    let tipVisible = false;
+    let tipStop = { x: 0, y: 0 };
+    document.body.appendChild(copyTip); // fixed positioning independent of transformed ancestors
+
+    function tipPlace(x, y) {
+      const w = copyTip.offsetWidth;
+      const h = copyTip.offsetHeight;
+      const left = Math.max(0, Math.min(x, window.innerWidth - w - 2));
+      const top = Math.max(0, Math.min(y, window.innerHeight - h - 2));
+      copyTip.style.left = Math.round(left) + "px";
+      copyTip.style.top = Math.round(top) + "px";
+    }
+
+    function tipShow(copied, x, y, linkKind) {
+      copyTip.classList.toggle("link", !!linkKind);
+      copyTip.classList.toggle("link-gh", linkKind === "gh");
+      copyTip.classList.toggle("link-rel", linkKind === "rel");
+      copyTip.classList.toggle("copied", copied);
+      copyTip.classList.add("show");
+      tipVisible = true;
+      tipPlace(x, y);
+    }
+
+    function tipHide() {
+      clearTimeout(tipDwellTimer);
+      clearTimeout(tipHideTimer);
+      tipDwellTimer = null;
+      copyTip.classList.remove("show"); // keep "copied" text until hidden; next show sets the text
+      tipVisible = false;
+    }
+
+    function tipAbove(el) {
+      const r = el.getBoundingClientRect();
+      copyTip.classList.add("show");
+      const w = copyTip.offsetWidth;
+      const h = copyTip.offsetHeight;
+      if (!tipVisible) copyTip.classList.remove("show");
+      return { x: r.left + r.width / 2 - w / 2, y: r.top - h - 6 };
+    }
+
+    function bindDwellTip(el, linkKind) {
+      el.removeAttribute("title");
+      el.addEventListener("mousemove", e => {
+        if (tipVisible) return; // frozen where it appeared
+        tipStop = { x: e.clientX, y: e.clientY };
+        clearTimeout(tipDwellTimer);
+        tipDwellTimer = setTimeout(() => {
+          tipDwellTimer = null;
+          tipShow(false, tipStop.x, tipStop.y + TIP_OFFSET_Y, linkKind);
+        }, TIP_DWELL_MS);
+      });
+      el.addEventListener("mouseleave", tipHide);
+    }
+
+    async function copyFromDigits(el, e, forceAnchor) {
+      if (!(await writeClipboard("3497-011-2332"))) return;
+      clearTimeout(tipDwellTimer);
+      tipDwellTimer = null;
+      if (!tipVisible || forceAnchor) {
+        let x, y;
+        if (e && (e.clientX || e.clientY)) {
+          x = e.clientX;
+          y = e.clientY + TIP_OFFSET_Y;
+        } else {
+          ({ x, y } = tipAbove(el));
+        }
+        tipShow(true, x, y);
+      } else {
+        copyTip.classList.add("copied"); // update text in place, no jump
+      }
+      clearTimeout(tipHideTimer);
+      tipHideTimer = setTimeout(tipHide, 1800);
+    }
+
+    pairingCode.addEventListener("click", e => copyFromDigits(pairingCode, e));
+    bindDwellTip(pairingCode);
+
+    // Top menu links: same native dwell tooltip, explaining that they are links
+    document.querySelectorAll(".menubar-links a").forEach(a => {
+      bindDwellTip(a, a.getAttribute("href").includes("/releases") ? "rel" : "gh");
+    });
+
+    // Windows 98 "Chord" error sound, synthesized (medium volume, no audio files).
+    // Measured from the reference Chord clip: Gsus2 voicing G3-D4-G4-A4-D5 with a
+    // strong B5 partial, ~10 ms attack, body decay over ~0.25 s, B5 ringing in the
+    // reverberant tail up to ~1.05 s; bright hammer attack that quickly turns mellow.
+    let _errAudio = null;
+    function playWinErrorSound() {
+      try {
+        if (!_errAudio) {
+          _errAudio = new Audio("./error.mp3");
+          _errAudio.preload = "auto";
+        }
+        _errAudio.volume = 0.45;
+        _errAudio.currentTime = 0;
+        const p = _errAudio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
       } catch (_) {}
     }
 
-    copyBtn.addEventListener("click", copyCode);
-    document.getElementById("pairing-code").addEventListener("click", copyCode);
+    // Code 128 (subset B) barcode as crisp SVG
+    const CODE128 = (
+      "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 " +
+      "221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 " +
+      "221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 " +
+      "212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 " +
+      "231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 " +
+      "231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 " +
+      "314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 " +
+      "112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 " +
+      "111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 " +
+      "214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 " +
+      "114131 311141 411131 211412 211214 211232 2331112"
+    ).split(" ");
+
+    function renderCode128Svg(payload) {
+      const codes = [104]; // Start B
+      for (const ch of payload) codes.push(ch.charCodeAt(0) - 32);
+      let sum = codes[0];
+      for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+      codes.push(sum % 103, 106); // checksum + Stop
+      const quiet = 10;
+      let x = quiet;
+      let rects = "";
+      for (const c of codes) {
+        const pat = CODE128[c];
+        for (let i = 0; i < pat.length; i++) {
+          const w = +pat[i];
+          if (i % 2 === 0) rects += '<rect x="' + x + '" y="0" width="' + w + '" height="40"/>';
+          x += w;
+        }
+      }
+      const total = x + quiet;
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' 40" preserveAspectRatio="none" ' +
+        'shape-rendering="crispEdges" fill="#2b241d" role="img" aria-label="Code 128: ' + payload + '">' +
+        '<rect x="0" y="0" width="' + total + '" height="40" fill="#f7f2e7"/>' + rects + "</svg>";
+    }
+
+    // Floating barcode window: draggable by titlebar on desktop only
+    const bcWin = document.getElementById("barcode-win");
+    const bcBar = document.getElementById("barcode-titlebar");
+    const bcBtn = document.getElementById("barcode-btn");
+    const bcSvg = document.getElementById("barcode-svg");
+    const bcCopyBtn = document.getElementById("barcode-copy");
+    const bcShield = document.getElementById("barcode-shield");
+    const bcCloseBtn = document.getElementById("barcode-close");
+    let bcDrag = null;
+    let bcFlashTimer = null;
+
+    function bcDesktopDrag() {
+      return window.matchMedia("(hover: hover) and (pointer: fine)").matches && window.innerWidth > 640;
+    }
+
+    function bcCenter() {
+      bcWin.style.left = "50%";
+      bcWin.style.top = "50%";
+      bcWin.style.transform = "translate(-50%, -50%)";
+    }
+
+    function bcPlace(left, top) {
+      const w = bcWin.offsetWidth;
+      const barH = bcBar.offsetHeight + 6;
+      const keep = Math.min(80, w);
+      left = Math.min(Math.max(left, keep - w), window.innerWidth - keep);
+      top = Math.min(Math.max(top, 0), window.innerHeight - barH);
+      bcWin.style.transform = "none";
+      bcWin.style.left = left + "px";
+      bcWin.style.top = top + "px";
+    }
+
+    function openBarcodeWin() {
+      if (!bcSvg.firstChild) bcSvg.innerHTML = renderCode128Svg("MT:Y.K9042C00KA0648G00");
+      bcWin.classList.remove("hidden");
+      bcShield.classList.remove("hidden");
+      bcCenter();
+      document.getElementById("barcode-x").focus({ preventScroll: true });
+    }
+
+    function closeBarcodeWin() {
+      if (bcWin.classList.contains("hidden")) return;
+      bcWin.classList.add("hidden");
+      bcShield.classList.add("hidden");
+      bcWin.classList.remove("bc-flash");
+      tipHide();
+      clearTimeout(bcFlashTimer);
+      bcDrag = null;
+      bcBtn.focus({ preventScroll: true });
+    }
+
+    bcBtn.addEventListener("click", openBarcodeWin);
+
+    // Click outside the modal: Windows-style ding + attention flash, keep it open
+    function bcAttention() {
+      playWinErrorSound();
+      bcWin.classList.remove("bc-flash");
+      void bcWin.offsetWidth; // restart animation on repeated clicks
+      bcWin.classList.add("bc-flash");
+      clearTimeout(bcFlashTimer);
+      bcFlashTimer = setTimeout(() => bcWin.classList.remove("bc-flash"), 650);
+      bcCloseBtn.focus({ preventScroll: true });
+    }
+    bcShield.addEventListener("pointerdown", e => { e.preventDefault(); });
+    bcShield.addEventListener("click", bcAttention);
+
+    // Keep keyboard focus inside the modal while it is open
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Tab" || bcWin.classList.contains("hidden")) return;
+      const f = [...bcWin.querySelectorAll("button")];
+      const i = f.indexOf(document.activeElement);
+      e.preventDefault();
+      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus({ preventScroll: true });
+    });
+    document.getElementById("barcode-x").addEventListener("click", closeBarcodeWin);
+    document.getElementById("barcode-close").addEventListener("click", closeBarcodeWin);
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") closeBarcodeWin();
+    });
+
+    bcBar.addEventListener("pointerdown", e => {
+      if (e.target.closest(".bc-x")) return;
+      if (e.pointerType !== "mouse" || e.button !== 0 || !bcDesktopDrag()) return;
+      const r = bcWin.getBoundingClientRect();
+      bcPlace(r.left, r.top);
+      bcDrag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+      bcBar.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    bcBar.addEventListener("pointermove", e => {
+      if (!bcDrag || e.pointerId !== bcDrag.id) return;
+      if (!bcDesktopDrag()) { bcDrag = null; bcCenter(); return; }
+      bcPlace(e.clientX - bcDrag.dx, e.clientY - bcDrag.dy);
+    });
+    const bcEndDrag = e => {
+      if (bcDrag && e.pointerId === bcDrag.id) bcDrag = null;
+    };
+    bcBar.addEventListener("pointerup", bcEndDrag);
+    bcBar.addEventListener("pointercancel", bcEndDrag);
+
+    window.addEventListener("resize", () => {
+      if (bcWin.classList.contains("hidden")) return;
+      if (!bcDesktopDrag() || bcWin.style.transform !== "none") { bcCenter(); return; }
+      const r = bcWin.getBoundingClientRect();
+      bcPlace(r.left, r.top);
+    });
+    // Digits inside the sticker: same dwell tooltip behavior
+    bindDwellTip(bcManual);
+    bcManual.addEventListener("click", e => copyFromDigits(bcManual, e));
+    bcManual.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyFromDigits(bcManual, null); }
+    });
+    bcCopyBtn.addEventListener("click", e => copyFromDigits(bcCopyBtn, e, true));
 
     fetch("./manifest.json")
       .then(r => r.ok ? r.json() : null)
@@ -714,6 +1329,7 @@
     function setCfgStatus(kind, ru, en) {
       cfgStatusState = { kind, ru, en };
       renderCfgStatus();
+      if (kind === "err") playWinErrorSound();
     }
 
     document.querySelectorAll(".preset-btn").forEach(btn => {
@@ -742,14 +1358,35 @@
       renderCfgStatus();
     };
 
-    async function sendBoardCommand(cmd, matchRe) {
-      let port = null;
-      let reader = null;
-      let writer = null;
-      let timer = null;
-
+    // Remembers the board's serial port so the picker is shown only once
+    let rememberedPort = null;
+    if ("serial" in navigator) {
       try {
-        port = await navigator.serial.requestPort();
+        navigator.serial.addEventListener("disconnect", e => {
+          if (e.target === rememberedPort || e.port === rememberedPort) rememberedPort = null;
+        });
+      } catch (_) {}
+    }
+
+    async function findAuthorizedPort() {
+      if (rememberedPort) return rememberedPort;
+      try {
+        const ports = await navigator.serial.getPorts();
+        if (!ports.length) return null;
+        if (ports.length === 1) return ports[0];
+        const esp = ports.find(p => {
+          try { return p.getInfo().usbVendorId === 0x303A; } catch (_) { return false; }
+        });
+        return esp || ports[0];
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // Resolves to the chosen port, null if the user cancelled the picker
+    async function askUserPort() {
+      try {
+        return await navigator.serial.requestPort();
       } catch (e) {
         if (e && e.name === "NotFoundError") {
           setCfgStatus("", "Выбор порта отменён.", "Port selection cancelled.");
@@ -757,6 +1394,33 @@
         }
         throw e;
       }
+    }
+
+    async function sendBoardCommand(cmd, matchRe) {
+      const candidate = await findAuthorizedPort();
+      if (candidate) {
+        let res = null;
+        try { res = await talkToPort(candidate, cmd, matchRe); } catch (_) { res = null; }
+        // success or the board itself rejected the command: keep this port
+        if (res && (res.match || res.err === "board")) {
+          rememberedPort = candidate;
+          return res;
+        }
+        // remembered/authorized port failed (unplugged, wrong port, no reply): forget and ask again
+        rememberedPort = null;
+      }
+      const chosen = await askUserPort();
+      if (!chosen) return null;
+      const res = await talkToPort(chosen, cmd, matchRe);
+      if (res && (res.match || res.err === "board")) rememberedPort = chosen;
+      return res;
+    }
+
+    async function talkToPort(port, cmd, matchRe) {
+      let reader = null;
+      let writer = null;
+      let timer = null;
+      let retry = null;
 
       try {
         await port.open({ baudRate: 115200 });
@@ -777,7 +1441,7 @@
         let timedOut = false;
 
         // board may have rebooted on port open (~1 s): resend once
-        const retry = setTimeout(() => { send().catch(() => {}); }, 1200);
+        retry = setTimeout(() => { send().catch(() => {}); }, 1200);
         timer = setTimeout(() => {
           timedOut = true;
           clearTimeout(retry);
@@ -810,6 +1474,7 @@
         return { err: "closed" };
       } finally {
         if (timer) clearTimeout(timer);
+        if (retry) clearTimeout(retry);
         if (writer) {
           try { writer.releaseLock(); } catch (_) {}
         }
