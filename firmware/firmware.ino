@@ -112,8 +112,29 @@ static void handleSerialConfigLine(char* line) {
   for (size_t i = 0; i < len; i++) line[i] = (char)toupper((unsigned char)line[i]);
 
   if (strcmp(line, "CFG GET") == 0) {
-    Serial.printf("CFG LEDS=%u AUTO_OTA=%u VER=%s\n",
-                  (unsigned)numLeds, ota.isAutoEnabled() ? 1u : 0u, FW_VERSION);
+    Serial.printf("CFG LEDS=%u AUTO_OTA=%u VER=%s MAT=%s QR=%s\n",
+                  (unsigned)numLeds, ota.isAutoEnabled() ? 1u : 0u, FW_VERSION,
+                  matter.manualPairingCode(), matter.qrCodePayload());
+    return;
+  }
+
+  if (strcmp(line, "CFG MAT_GET") == 0) {
+    Serial.printf("CFG MAT=%s QR=%s\n",
+                  matter.manualPairingCode(), matter.qrCodePayload());
+    return;
+  }
+
+  if (strcmp(line, "CFG MAT_NEW") == 0) {
+    if (!matter.regeneratePairingCode()) {
+      Serial.println("CFG ERR");
+      return;
+    }
+    Serial.printf("CFG MAT=%s QR=%s REBOOT=1\n",
+                  matter.manualPairingCode(), matter.qrCodePayload());
+    Serial.flush();
+    delay(150);
+    FastLED.clear(true);
+    matter.rebootForNewPairingCode();
     return;
   }
 
@@ -169,10 +190,11 @@ static void handleSerialConfigLine(char* line) {
     needReboot = true;
   }
 
-  Serial.printf("CFG OK LEDS=%u AUTO_OTA=%u REBOOT=%u\n",
+  Serial.printf("CFG OK LEDS=%u AUTO_OTA=%u REBOOT=%u MAT=%s QR=%s\n",
                 (unsigned)(hasLeds ? newLeds : numLeds),
                 ota.isAutoEnabled() ? 1u : 0u,
-                needReboot ? 1u : 0u);
+                needReboot ? 1u : 0u,
+                matter.manualPairingCode(), matter.qrCodePayload());
 
   if (needReboot) {
     delay(150);

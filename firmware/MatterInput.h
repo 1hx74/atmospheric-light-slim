@@ -54,4 +54,14 @@ public:
 
     // Подключено ли устройство хотя бы к одной фабрике Matter
     bool isCommissioned() const;
+
+    // Код ручного сопряжения (XXXX-XXX-XXXX) и строка QR/штрихкода (MT:...)
+    const char* manualPairingCode() const;
+    const char* qrCodePayload() const;
+
+    // Сгенерировать новый случайный код сопряжения (сохранить в NVS chip-factory)
+    bool regeneratePairingCode();
+
+    // Применить новый код перезагрузкой (при наличии фабрик — со сбросом сопряжения)
+    void rebootForNewPairingCode();
 };

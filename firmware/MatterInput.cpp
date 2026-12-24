@@ -10,6 +10,14 @@
 #include <Preferences.h>
 #include <esp_wifi.h>
 #include <esp_mac.h>
+#include <esp_random.h>
+#include <platform/CHIPDeviceConfig.h>
+#include <platform/ESP32/ESP32Config.h>
+#include <crypto/CHIPCryptoPAL.h>
+#include <lib/support/Base64.h>
+#include <setup_payload/SetupPayload.h>
+#include <setup_payload/ManualSetupPayloadGenerator.h>
+#include <setup_payload/QRCodeSetupPayloadGenerator.h>
 #include <math.h>
 #include <string.h>
 
@@ -455,10 +463,129 @@ static void setColorModeAttr(uint8_t mode) {
     esp_matter::attribute::update(ep, 0x0300, 0x4001, &v); // EnhancedColorMode
 }
 
+static uint32_t gSetupPin = 0;
+static uint16_t gSetupDisc = 0;
+static char gManualCode[16] = "";
+static char gQrPayload[40] = "";
+
+static bool isValidMatterPasscode(uint32_t pin) {
+    if (pin < 1u || pin > 99999998u) return false;
+    if (pin == 12345678u || pin == 87654321u) return false;
+    if (pin % 11111111u == 0u) return false;
+    return chip::PayloadContents::IsValidSetupPIN(pin);
+}
+
+static bool formatPairingPayloads(uint32_t pin, uint16_t disc) {
+    chip::SetupPayload payload;
+    payload.version = 0;
+    payload.vendorID = CHIP_DEVICE_CONFIG_DEVICE_VENDOR_ID;
+    payload.productID = CHIP_DEVICE_CONFIG_DEVICE_PRODUCT_ID;
+    payload.commissioningFlow = chip::CommissioningFlow::kStandard;
+    payload.rendezvousInformation.SetValue(
+        chip::RendezvousInformationFlags(chip::RendezvousInformationFlag::kBLE)
+    );
+    payload.discriminator.SetLongValue(disc);
+    payload.setUpPINCode = pin;
+
+    char rawManual[chip::kManualSetupShortCodeCharLength + 2] = {0};
+    chip::MutableCharSpan manualSpan(rawManual);
+    chip::ManualSetupPayloadGenerator manualGen(payload);
+    if (manualGen.payloadDecimalStringRepresentation(manualSpan) != CHIP_NO_ERROR || manualSpan.size() != 11) {
+        return false;
+    }
+
+    std::string qrStr;
+    chip::QRCodeSetupPayloadGenerator qrGen(payload);
+    if (qrGen.payloadBase38Representation(qrStr) != CHIP_NO_ERROR || qrStr.empty() || qrStr.size() >= sizeof(gQrPayload)) {
+        return false;
+    }
+
+    snprintf(gManualCode, sizeof(gManualCode), "%.4s-%.3s-%.4s", rawManual, rawManual + 4, rawManual + 7);
+    memcpy(gQrPayload, qrStr.c_str(), qrStr.size() + 1);
+    return true;
+}
+
+static bool generateAndSaveCredentials(uint32_t& outPin, uint16_t& outDisc) {
+    using chip::DeviceLayer::Internal::ESP32Config;
+
+    uint32_t pin = 0;
+    do {
+        pin = (esp_random() % 99999998u) + 1u;
+    } while (!isValidMatterPasscode(pin));
+
+    uint16_t disc = (uint16_t)(esp_random() & 0x0FFFu);
+
+    constexpr uint32_t kIterations = chip::Crypto::kSpake2p_Min_PBKDF_Iterations;
+    uint8_t salt[chip::Crypto::kSpake2p_Min_PBKDF_Salt_Length];
+    esp_fill_random(salt, sizeof(salt));
+
+    chip::Crypto::Spake2pVerifier verifier;
+    if (verifier.Generate(kIterations, chip::ByteSpan(salt, sizeof(salt)), pin) != CHIP_NO_ERROR) {
+        return false;
+    }
+
+    chip::Crypto::Spake2pVerifierSerialized ser;
+    chip::MutableByteSpan serSpan(ser, sizeof(ser));
+    if (verifier.Serialize(serSpan) != CHIP_NO_ERROR) {
+        return false;
+    }
+
+    char saltB64[BASE64_ENCODED_LEN(sizeof(salt)) + 1] = {0};
+    uint32_t saltB64Len = chip::Base64Encode32(salt, sizeof(salt), saltB64);
+    saltB64[saltB64Len] = '\0';
+
+    char verB64[BASE64_ENCODED_LEN(sizeof(ser)) + 1] = {0};
+    uint32_t verB64Len = chip::Base64Encode32(ser, serSpan.size(), verB64);
+    verB64[verB64Len] = '\0';
+
+    if (ESP32Config::EnsureNamespace(ESP32Config::kConfigNamespace_ChipFactory) != CHIP_NO_ERROR) {
+        return false;
+    }
+    if (ESP32Config::WriteConfigValue(ESP32Config::kConfigKey_SetupDiscriminator, (uint32_t)disc) != CHIP_NO_ERROR ||
+        ESP32Config::WriteConfigValue(ESP32Config::kConfigKey_SetupPinCode, pin) != CHIP_NO_ERROR ||
+        ESP32Config::WriteConfigValue(ESP32Config::kConfigKey_Spake2pIterationCount, kIterations) != CHIP_NO_ERROR ||
+        ESP32Config::WriteConfigValueStr(ESP32Config::kConfigKey_Spake2pSalt, saltB64) != CHIP_NO_ERROR ||
+        ESP32Config::WriteConfigValueStr(ESP32Config::kConfigKey_Spake2pVerifier, verB64) != CHIP_NO_ERROR) {
+        return false;
+    }
+
+    outPin = pin;
+    outDisc = disc;
+    return true;
+}
+
+static void ensureMatterCredentials() {
+    using chip::DeviceLayer::Internal::ESP32Config;
+
+    uint32_t pin = 0;
+    uint32_t disc32 = 0;
+    uint32_t iter = 0;
+    bool ok = ESP32Config::ReadConfigValue(ESP32Config::kConfigKey_SetupPinCode, pin) == CHIP_NO_ERROR &&
+              ESP32Config::ReadConfigValue(ESP32Config::kConfigKey_SetupDiscriminator, disc32) == CHIP_NO_ERROR &&
+              ESP32Config::ReadConfigValue(ESP32Config::kConfigKey_Spake2pIterationCount, iter) == CHIP_NO_ERROR &&
+              ESP32Config::ConfigValueExists(ESP32Config::kConfigKey_Spake2pSalt) &&
+              ESP32Config::ConfigValueExists(ESP32Config::kConfigKey_Spake2pVerifier) &&
+              isValidMatterPasscode(pin) && disc32 <= 0x0FFFu &&
+              iter >= chip::Crypto::kSpake2p_Min_PBKDF_Iterations &&
+              iter <= chip::Crypto::kSpake2p_Max_PBKDF_Iterations;
+
+    if (ok) {
+        gSetupPin = pin;
+        gSetupDisc = (uint16_t)disc32;
+    } else {
+        if (!generateAndSaveCredentials(gSetupPin, gSetupDisc)) {
+            Serial.println("[MATTER] Failed to generate custom credentials, using defaults");
+            gSetupPin = CHIP_DEVICE_CONFIG_USE_TEST_SETUP_PIN_CODE;
+            gSetupDisc = CHIP_DEVICE_CONFIG_USE_TEST_SETUP_DISCRIMINATOR;
+        }
+    }
+    formatPairingPayloads(gSetupPin, gSetupDisc);
+}
+
 static void printPairingInfo() {
     Serial.println("\r\n=== Matter: поиск хаба (3 мин) ===");
-    Serial.printf("Manual pairing code: %s\r\n", Matter.getManualPairingCode().c_str());
-    Serial.printf("QR URL: %s\r\n", Matter.getOnboardingQRCodeUrl().c_str());
+    Serial.printf("Manual pairing code: %s\r\n", gManualCode);
+    Serial.printf("QR payload: %s\r\n", gQrPayload);
     Serial.println("Дом с Алисой -> + -> Устройство умного дома -> Поиск Matter");
 }
 
@@ -513,6 +640,7 @@ void MatterInput::begin(bool on, uint8_t level) {
 
     fillIdsFromMac();
     loadColorMap();
+    ensureMatterCredentials();
 
 #if HAS_MATTER_IDENTITY_API
     Matter.setVendorName("Atmospheric");
@@ -687,4 +815,30 @@ void MatterInput::decommission() {
 
 bool MatterInput::isCommissioned() const {
     return started && !standalone && Matter.isDeviceCommissioned();
+}
+
+const char* MatterInput::manualPairingCode() const {
+    return gManualCode;
+}
+
+const char* MatterInput::qrCodePayload() const {
+    return gQrPayload;
+}
+
+bool MatterInput::regeneratePairingCode() {
+    uint32_t newPin = 0;
+    uint16_t newDisc = 0;
+    if (!generateAndSaveCredentials(newPin, newDisc)) return false;
+    if (!formatPairingPayloads(newPin, newDisc)) return false;
+    gSetupPin = newPin;
+    gSetupDisc = newDisc;
+    return true;
+}
+
+void MatterInput::rebootForNewPairingCode() {
+    if (started && Matter.isDeviceCommissioned()) {
+        decommission();
+    } else {
+        ESP.restart();
+    }
 }

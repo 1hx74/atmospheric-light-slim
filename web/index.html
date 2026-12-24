@@ -417,7 +417,9 @@
     .copy-tip.link .tip-hover,
     .copy-tip.link .tip-done { display: none; }
     .copy-tip.link-gh .tip-link-gh,
-    .copy-tip.link-rel .tip-link-rel { display: inline; }
+    .copy-tip.link-rel .tip-link-rel,
+    .copy-tip.link-read .tip-link-read,
+    .copy-tip.link-regen .tip-link-regen { display: inline; }
 
     .copy-tip.show {
       opacity: 1;
@@ -440,6 +442,8 @@
       font-weight: bold;
       letter-spacing: 1.5px;
       padding: 5px 12px;
+      min-width: 158px;
+      text-align: center;
       border-top: 2px solid var(--bevel-dark);
       border-left: 2px solid var(--bevel-dark);
       border-right: 2px solid var(--bevel-hi);
@@ -447,6 +451,45 @@
       text-shadow: 0 0 6px rgba(255, 200, 100, 0.35);
       user-select: all;
     }
+
+    button.code-readout.unread {
+      user-select: none;
+    }
+
+    button.code-readout:disabled {
+      cursor: default;
+      opacity: 0.72;
+    }
+
+    .btn-90s.btn-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 7px;
+      min-width: 30px;
+      min-height: 29px;
+      line-height: 0;
+    }
+
+    .btn-90s.btn-icon svg {
+      display: block;
+      fill: currentColor;
+    }
+
+    .btn-90s.btn-icon:disabled svg {
+      opacity: 0.55;
+    }
+
+    .matter-status {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--ink-soft);
+      min-height: 0;
+    }
+
+    .matter-status:empty { display: none; }
+    .matter-status.ok { color: #2a4d28; }
+    .matter-status.err { color: #7c241b; }
 
     .specs {
       width: 100%;
@@ -932,14 +975,29 @@
 
         <div class="pairing-row">
           <span class="code-wrap">
-            <button type="button" class="code-readout" id="pairing-code" aria-label="Скопировать код 3497-011-2332">3497-011-2332</button>
-            <span class="copy-tip" id="copy-tip" role="status" aria-live="polite"><span class="tip-hover"><span data-lang="ru">Скопировать</span><span data-lang="en" class="hidden">Copy</span></span><span class="tip-done"><span data-lang="ru">Скопировано!</span><span data-lang="en" class="hidden">Copied!</span></span><span class="tip-link tip-link-gh"><span data-lang="ru">Открыть репозиторий на GitHub</span><span data-lang="en" class="hidden">Open repository on GitHub</span></span><span class="tip-link tip-link-rel"><span data-lang="ru">Открыть страницу релизов</span><span data-lang="en" class="hidden">Open releases page</span></span></span>
+            <button type="button" class="code-readout unread" id="pairing-code" aria-label="Считать код с платы">Считать</button>
+            <span class="copy-tip" id="copy-tip" role="status" aria-live="polite"><span class="tip-hover"><span data-lang="ru">Скопировать</span><span data-lang="en" class="hidden">Copy</span></span><span class="tip-done"><span data-lang="ru">Скопировано!</span><span data-lang="en" class="hidden">Copied!</span></span><span class="tip-link tip-link-gh"><span data-lang="ru">Открыть репозиторий на GitHub</span><span data-lang="en" class="hidden">Open repository on GitHub</span></span><span class="tip-link tip-link-rel"><span data-lang="ru">Открыть страницу релизов</span><span data-lang="en" class="hidden">Open releases page</span></span><span class="tip-link tip-link-read"><span data-lang="ru">Считать код с платы</span><span data-lang="en" class="hidden">Read code from board</span></span><span class="tip-link tip-link-regen"><span data-lang="ru">Создать новый код</span><span data-lang="en" class="hidden">Generate new code</span></span></span>
           </span>
-          <button type="button" class="btn-90s" id="barcode-btn" aria-haspopup="dialog" aria-controls="barcode-win">
+          <button type="button" class="btn-90s" id="barcode-btn" aria-haspopup="dialog" aria-controls="barcode-win" disabled>
             <span data-lang="ru">Штрихкод</span>
             <span data-lang="en" class="hidden">Barcode</span>
           </button>
+          <button type="button" class="btn-90s btn-icon" id="matter-refresh-btn" aria-label="Создать новый код">
+            <svg width="13" height="13" viewBox="0 0 13 13" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+              <rect x="4" y="1" width="5" height="1"/>
+              <rect x="2" y="2" width="2" height="1"/><rect x="9" y="2" width="2" height="1"/>
+              <rect x="1" y="3" width="2" height="1"/><rect x="10" y="3" width="2" height="1"/>
+              <rect x="1" y="4" width="1" height="2"/><rect x="11" y="1" width="1" height="4"/>
+              <rect x="8" y="4" width="4" height="1"/>
+              <rect x="1" y="8" width="4" height="1"/>
+              <rect x="1" y="8" width="1" height="4"/><rect x="11" y="7" width="1" height="2"/>
+              <rect x="1" y="9" width="2" height="1"/><rect x="10" y="9" width="2" height="1"/>
+              <rect x="2" y="10" width="2" height="1"/><rect x="9" y="10" width="2" height="1"/>
+              <rect x="4" y="11" width="5" height="1"/>
+            </svg>
+          </button>
         </div>
+        <div class="matter-status" id="matter-status" role="status" aria-live="polite"></div>
       </fieldset>
 
       <fieldset>
@@ -988,8 +1046,8 @@
       <div class="bc-sticker">
         <div class="bc-sticker-head"><span>ATMOSPHERIC LIGHT SLIM</span><span>MATTER PAIRING</span></div>
         <div id="barcode-svg"></div>
-        <div class="bc-manual" id="barcode-manual" role="button" tabindex="0">3497-011-2332</div>
-        <div class="bc-sticker-foot"><span>ESP32-C3 · 5V 2A MAX</span><span>MT:Y.K9042C00KA0648G00</span></div>
+        <div class="bc-manual" id="barcode-manual" role="button" tabindex="0">----</div>
+        <div class="bc-sticker-foot"><span>ESP32-C3 · 5V 2A MAX</span><span id="barcode-payload">MT:...</span></div>
       </div>
       <p class="bc-hint" data-lang="ru">Наведи камеру в «Доме с Алисой» или введи цифры вручную.</p>
       <p class="bc-hint hidden" data-lang="en">Point the camera in “Home with Alice”, or enter the digits manually.</p>
@@ -1066,9 +1124,12 @@
     }
 
     function tipShow(copied, x, y, linkKind) {
-      copyTip.classList.toggle("link", !!linkKind);
-      copyTip.classList.toggle("link-gh", linkKind === "gh");
-      copyTip.classList.toggle("link-rel", linkKind === "rel");
+      const kind = typeof linkKind === "function" ? linkKind() : linkKind;
+      copyTip.classList.toggle("link", !!kind);
+      copyTip.classList.toggle("link-gh", kind === "gh");
+      copyTip.classList.toggle("link-rel", kind === "rel");
+      copyTip.classList.toggle("link-read", kind === "read");
+      copyTip.classList.toggle("link-regen", kind === "regen");
       copyTip.classList.toggle("copied", copied);
       copyTip.classList.add("show");
       tipVisible = true;
@@ -1106,8 +1167,13 @@
       el.addEventListener("mouseleave", tipHide);
     }
 
+    let currentManualCode = "";
+    let currentQrPayload = "";
+    let matterBusy = false;
+
     async function copyFromDigits(el, e, forceAnchor) {
-      if (!(await writeClipboard("3497-011-2332"))) return;
+      if (!currentManualCode) return;
+      if (!(await writeClipboard(currentManualCode))) return;
       clearTimeout(tipDwellTimer);
       tipDwellTimer = null;
       if (!tipVisible || forceAnchor) {
@@ -1126,8 +1192,7 @@
       tipHideTimer = setTimeout(tipHide, 1800);
     }
 
-    pairingCode.addEventListener("click", e => copyFromDigits(pairingCode, e));
-    bindDwellTip(pairingCode);
+    bindDwellTip(pairingCode, () => (currentManualCode ? null : "read"));
 
     // Top menu links: same native dwell tooltip, explaining that they are links
     document.querySelectorAll(".menubar-links a").forEach(a => {
@@ -1222,8 +1287,55 @@
       bcWin.style.top = top + "px";
     }
 
+    const bcPayloadEl = document.getElementById("barcode-payload");
+    const matterRefreshBtn = document.getElementById("matter-refresh-btn");
+    const matterStatusEl = document.getElementById("matter-status");
+    let matterStatusState = { kind: "", ru: "", en: "" };
+
+    function renderMatterStatus() {
+      matterStatusEl.textContent = lang === "ru" ? matterStatusState.ru : matterStatusState.en;
+      matterStatusEl.className = "matter-status" + (matterStatusState.kind ? " " + matterStatusState.kind : "");
+    }
+
+    function setMatterStatus(kind, ru, en) {
+      matterStatusState = { kind, ru, en };
+      renderMatterStatus();
+    }
+
+    function renderPairingBox() {
+      if (matterBusy) {
+        pairingCode.textContent = lang === "ru" ? "Считываю..." : "Reading...";
+        pairingCode.classList.add("unread");
+      } else if (currentManualCode) {
+        pairingCode.textContent = currentManualCode;
+        pairingCode.classList.remove("unread");
+        pairingCode.setAttribute("aria-label", (lang === "ru" ? "Скопировать код " : "Copy code ") + currentManualCode);
+      } else {
+        pairingCode.textContent = lang === "ru" ? "Считать" : "Read";
+        pairingCode.classList.add("unread");
+        pairingCode.setAttribute("aria-label", lang === "ru" ? "Считать код с платы" : "Read code from board");
+      }
+      matterRefreshBtn.setAttribute("aria-label", lang === "ru" ? "Создать новый код" : "Generate new code");
+      bcBtn.disabled = !currentManualCode || !currentQrPayload || matterBusy;
+    }
+
+    function setMatterCode(manual, qr) {
+      if (!manual || !qr) return;
+      currentManualCode = manual;
+      currentQrPayload = qr;
+      bcManual.textContent = manual;
+      bcPayloadEl.textContent = qr;
+      bcSvg.innerHTML = renderCode128Svg(qr);
+      renderPairingBox();
+    }
+
+    bindDwellTip(matterRefreshBtn, "regen");
+
     function openBarcodeWin() {
-      if (!bcSvg.firstChild) bcSvg.innerHTML = renderCode128Svg("MT:Y.K9042C00KA0648G00");
+      if (!currentManualCode || !currentQrPayload) return;
+      bcManual.textContent = currentManualCode;
+      bcPayloadEl.textContent = currentQrPayload;
+      bcSvg.innerHTML = renderCode128Svg(currentQrPayload);
       bcWin.classList.remove("hidden");
       bcShield.classList.remove("hidden");
       bcCenter();
@@ -1351,12 +1463,19 @@
       renderCfgStatus();
     }
 
-    // Re-render status line on language switch
+    // Re-render status lines & pairing readout on language switch
     const origApplyLang = applyLang;
     applyLang = function () {
       origApplyLang();
       renderCfgStatus();
+      renderMatterStatus();
+      renderPairingBox();
     };
+    renderPairingBox();
+    if (!hasWebSerial) {
+      pairingCode.disabled = true;
+      matterRefreshBtn.disabled = true;
+    }
 
     // Remembers the board's serial port so the picker is shown only once
     let rememberedPort = null;
@@ -1491,6 +1610,17 @@
     function setCfgBusy(busy) {
       saveBtn.disabled = busy || !hasWebSerial;
       readBtn.disabled = busy || !hasWebSerial;
+      matterRefreshBtn.disabled = busy || matterBusy || !hasWebSerial;
+      if (!currentManualCode) pairingCode.disabled = busy || matterBusy || !hasWebSerial;
+    }
+
+    function setMatterBusy(busy) {
+      matterBusy = busy;
+      pairingCode.disabled = busy || !hasWebSerial;
+      matterRefreshBtn.disabled = busy || !hasWebSerial;
+      saveBtn.disabled = busy || !hasWebSerial;
+      readBtn.disabled = busy || !hasWebSerial;
+      renderPairingBox();
     }
 
     function handleSerialError(e) {
@@ -1516,14 +1646,20 @@
       setCfgBusy(true);
       setCfgStatus("", "Чтение настроек с платы...", "Reading settings from board...");
       try {
-        const res = await sendBoardCommand("CFG GET", /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?$/);
+        const res = await sendBoardCommand("CFG GET", /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/);
         if (!res) return;
         if (res.match) {
           const n = parseInt(res.match[1], 10);
           const autoOta = res.match[2] === "1";
           const ver = res.match[3] || "";
+          const mat = res.match[4] || "";
+          const qr = res.match[5] || "";
           ledsInput.value = String(n);
           autoOtaCheckbox.checked = autoOta;
+          if (mat && qr) {
+            setMatterCode(mat, qr);
+            setMatterStatus("", "", "");
+          }
           const verSuffix = ver ? " · v" + ver : "";
           setCfgStatus(
             "ok",
@@ -1560,13 +1696,20 @@
       try {
         const res = await sendBoardCommand(
           "CFG SET LEDS=" + n + " AUTO_OTA=" + autoVal,
-          /^CFG OK LEDS=(\d+) AUTO_OTA=([01]) REBOOT=([01])$/
+          /^CFG OK LEDS=(\d+) AUTO_OTA=([01]) REBOOT=([01])(?: MAT=([\d-]+) QR=(\S+))?$/
         );
         if (!res) return;
         if (res.match) {
           const savedN = parseInt(res.match[1], 10);
           const savedAuto = res.match[2] === "1";
           const rebooted = res.match[3] === "1";
+          const mat = res.match[4] || "";
+          const qr = res.match[5] || "";
+          if (mat && qr) {
+            setMatterCode(mat, qr);
+            setMatterStatus("", "", "");
+          }
+          if (rebooted) rememberedPort = null;
           setCfgStatus(
             "ok",
             "Сохранено: " + savedN + " диодов, автообновление " + (savedAuto ? "вкл" : "выкл") + (rebooted ? " (плата перезагружается)" : ""),
@@ -1587,6 +1730,216 @@
         setCfgBusy(false);
       }
     });
+
+    async function readMatterFromBoard() {
+      if (!hasWebSerial || matterBusy) return;
+      tipHide();
+      setMatterBusy(true);
+      setMatterStatus("", "Чтение кода Matter с платы...", "Reading Matter code from board...");
+      try {
+        const res = await sendBoardCommand(
+          "CFG GET",
+          /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/
+        );
+        if (!res) {
+          setMatterStatus("", "", "");
+          return;
+        }
+        if (res.match) {
+          const n = parseInt(res.match[1], 10);
+          const autoOta = res.match[2] === "1";
+          const mat = res.match[4] || "";
+          const qr = res.match[5] || "";
+          ledsInput.value = String(n);
+          autoOtaCheckbox.checked = autoOta;
+          if (mat && qr) {
+            setMatterCode(mat, qr);
+            setMatterStatus("", "", "");
+          } else {
+            setMatterStatus(
+              "err",
+              "Прошивка на плате не поддерживает уникальные коды. Обновите прошивку.",
+              "Board firmware does not support unique codes. Please update firmware."
+            );
+          }
+        } else if (res.err === "timeout") {
+          setMatterStatus(
+            "err",
+            "Плата не ответила. Проверьте USB и нажмите «Считать» ещё раз.",
+            "Board did not reply. Check USB and click Read again."
+          );
+        } else {
+          setMatterStatus("err", "Не удалось считать код с платы.", "Failed to read code from board.");
+        }
+      } catch (e) {
+        const name = (e && e.name) || "";
+        const msg = (e && e.message) || "";
+        if (name === "NetworkError" || name === "InvalidStateError" || /busy|open|in use|locked/i.test(msg)) {
+          setMatterStatus(
+            "err",
+            "Порт занят. Закройте Serial Monitor или другую вкладку с платой.",
+            "Port is busy. Close Serial Monitor or another tab using the board."
+          );
+        } else {
+          setMatterStatus("err", "Ошибка USB: " + (msg || name || "нет связи"), "USB error: " + (msg || name || "connection failed"));
+        }
+      } finally {
+        setMatterBusy(false);
+      }
+    }
+
+    pairingCode.addEventListener("click", e => {
+      if (!currentManualCode) {
+        readMatterFromBoard();
+      } else {
+        copyFromDigits(pairingCode, e);
+      }
+    });
+
+    matterRefreshBtn.addEventListener("click", async () => {
+      if (!hasWebSerial || matterBusy) return;
+      tipHide();
+      setMatterBusy(true);
+      setMatterStatus("", "Создание нового кода Matter...", "Generating new Matter code...");
+      try {
+        const res = await sendBoardCommand(
+          "CFG MAT_NEW",
+          /^CFG MAT=([\d-]+) QR=(\S+)(?: REBOOT=([01]))?$/
+        );
+        if (!res) {
+          setMatterStatus("", "", "");
+          return;
+        }
+        if (res.match) {
+          const mat = res.match[1];
+          const qr = res.match[2];
+          setMatterCode(mat, qr);
+          rememberedPort = null; // board reboots after MAT_NEW
+          setMatterStatus(
+            "ok",
+            "Создан новый код, плата перезагружается.",
+            "New code generated, board is rebooting."
+          );
+        } else if (res.err === "timeout") {
+          setMatterStatus(
+            "err",
+            "Плата не ответила. Убедитесь, что прошита свежая версия прошивки.",
+            "Board did not reply. Make sure the latest firmware is flashed."
+          );
+        } else {
+          setMatterStatus("err", "Не удалось создать новый код.", "Failed to generate a new code.");
+        }
+      } catch (e) {
+        const name = (e && e.name) || "";
+        const msg = (e && e.message) || "";
+        if (name === "NetworkError" || name === "InvalidStateError" || /busy|open|in use|locked/i.test(msg)) {
+          setMatterStatus(
+            "err",
+            "Порт занят. Закройте Serial Monitor или другую вкладку с платой.",
+            "Port is busy. Close Serial Monitor or another tab using the board."
+          );
+        } else {
+          setMatterStatus("err", "Ошибка USB: " + (msg || name || "нет связи"), "USB error: " + (msg || name || "connection failed"));
+        }
+      } finally {
+        setMatterBusy(false);
+      }
+    });
+
+    // Auto-read the newly generated Matter code right after esp-web-tools finishes flashing
+    let autoReadInFlight = false;
+    async function autoReadMatterAfterFlash() {
+      if (!hasWebSerial || autoReadInFlight) return;
+      autoReadInFlight = true;
+      setMatterBusy(true);
+      setMatterStatus("", "Ожидание запуска платы после прошивки...", "Waiting for board to boot after flashing...");
+      try {
+        rememberedPort = null;
+        await new Promise(r => setTimeout(r, 1400));
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const port = await findAuthorizedPort();
+          if (port) {
+            try {
+              const res = await talkToPort(
+                port,
+                "CFG GET",
+                /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/
+              );
+              if (res && res.match) {
+                rememberedPort = port;
+                const n = parseInt(res.match[1], 10);
+                const autoOta = res.match[2] === "1";
+                const mat = res.match[4] || "";
+                const qr = res.match[5] || "";
+                ledsInput.value = String(n);
+                autoOtaCheckbox.checked = autoOta;
+                if (mat && qr) {
+                  setMatterCode(mat, qr);
+                  setMatterStatus("ok", "Код Matter считан с платы после прошивки.", "Matter code read from board after flashing.");
+                  return;
+                }
+              }
+            } catch (_) {}
+          }
+          await new Promise(r => setTimeout(r, 1100));
+        }
+        setMatterStatus(
+          "",
+          "Прошивка завершена. Нажмите «Считать», чтобы получить код Matter.",
+          "Flashing finished. Click Read to fetch the Matter code."
+        );
+      } finally {
+        autoReadInFlight = false;
+        setMatterBusy(false);
+      }
+    }
+
+    function watchInstallDialog(dlg) {
+      let sawInstalling = false;
+      let triggered = false;
+      const checkState = () => {
+        if (triggered) return;
+        const st = String(dlg._state || dlg.state || "").toUpperCase();
+        if (st === "INSTALLING" || st === "ERASING" || st === "WRITING" || st === "PREPARING") {
+          sawInstalling = true;
+        } else if (st === "FINISHED") {
+          sawInstalling = true;
+          triggered = true;
+          clearInterval(poll);
+          autoReadMatterAfterFlash();
+        }
+      };
+      const poll = setInterval(() => {
+        if (!document.body.contains(dlg)) {
+          clearInterval(poll);
+          if (sawInstalling && !triggered) {
+            triggered = true;
+            autoReadMatterAfterFlash();
+          }
+          return;
+        }
+        checkState();
+      }, 300);
+      dlg.addEventListener("closed", () => {
+        clearInterval(poll);
+        if (sawInstalling && !triggered) {
+          triggered = true;
+          autoReadMatterAfterFlash();
+        }
+      }, { once: true });
+    }
+
+    if (typeof MutationObserver !== "undefined") {
+      new MutationObserver(muts => {
+        for (const m of muts) {
+          for (const node of m.addedNodes) {
+            if (node && node.nodeType === 1 && node.tagName && node.tagName.toLowerCase() === "ewt-install-dialog") {
+              watchInstallDialog(node);
+            }
+          }
+        }
+      }).observe(document.body, { childList: true });
+    }
   </script>
 </body>
 </html>
