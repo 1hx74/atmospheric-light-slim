@@ -1,4 +1,4 @@
-<u>EN</u> | [RU](description_RU.md)
+[RU](description_RU.md) | <u>EN</u>
 
 # Enclosure (ESP32-C3 SuperMini)
 

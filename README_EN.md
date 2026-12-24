@@ -1,0 +1,64 @@
+[RU](README.md) | <u>EN</u>
+
+# Atmospheric Light Slim
+
+A lighter, smaller, and simpler evolution of [atmospheric-light](https://github.com/1hx74/atmospheric-light): a smart addressable LED garland on **ESP32-C3 SuperMini** moving from Zigbee to **Matter over Wi-Fi** (a working proof of concept for Yandex Alice and other Matter hubs).
+
+No encoder or external button — everything runs from the onboard `BOOT` button, inside a two-part snap-fit 3D-printed case.
+
+## Parts
+
+- **ESP32-C3 SuperMini**
+- **WS2812B** LED strip (50 LEDs, `GRB`)
+- **470 Ω** resistor (0.25 W)
+- 3 wires and **heat-shrink tubing**
+- **5 V** power supply with **USB-C** cable (2 A)
+- Case: [`case_bottom.stl`](hardware/3d%20case/case_bottom.stl) and [`case_top.stl`](hardware/3d%20case/case_top.stl) ([assembly guide](hardware/3d%20case/description_EN.md))
+
+## Wiring
+
+![Wiring diagram](hardware/assembly_diagram.png)
+
+- `5V` → strip `+5V`
+- `GND` → strip `GND`
+- `GPIO5` → **470 Ω** resistor → strip `DIN`
+
+Insulate the resistor and solder joints with heat-shrink tubing, seat the board in `case_bottom.stl`, and snap on `case_top.stl`.
+
+## Flashing
+
+### Option 1 — One-click from your browser (recommended)
+
+Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in Chrome or Edge, connect ESP32-C3 via USB-C, and click **Install**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required.
+
+### Option 2 — Arduino IDE
+
+Core **esp32 3.3.10**, library **FastLED**. Both `updater/updater.ino` and `firmware/firmware.ino` include the custom `partitions.csv`:
+
+- **Board:** `ESP32C3 Dev Module`
+- **Flash Size:** `4MB (32Mb)`
+- **Partition Scheme:** `Custom` (uses sketch-local `partitions.csv`)
+- **USB CDC On Boot:** `Enabled`
+- **Erase All Flash Before Sketch Upload:** `Enabled` on first flash only
+
+*(Flashing only `firmware/firmware.ino` with `Huge APP` still works standalone, without Wi-Fi OTA.)*
+
+## Wi-Fi OTA Updates
+
+When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once a day and installs new releases only while the strip is **OFF** (keeping Matter pairing, Wi-Fi, and settings intact in NVS). You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
+
+## Matter Pairing
+
+When powered on without a hub, the onboard blue LED (`GPIO8`) lights up and the pairing window stays open for **3 minutes**. Manual pairing code: **`3497-011-2332`**. If no hub connects within 3 minutes, Wi-Fi/BLE turn off and the garland runs standalone.
+
+## Controls
+
+**Onboard `BOOT` button (`GPIO9`):**
+- **1× click** — power on / off
+- **2× click** — next effect
+- **3× click** — previous effect
+- **2 s hold** — toggle favorite
+- **5× click** — reset hub pairing and start a new 3-minute search
+- **6× click** — check and install Wi-Fi OTA update
+
+**Matter / Yandex Alice:** power, brightness (1–100% mapped to 15–100% on the strip), 4 color-temperature modes (Favorites, Demo, New Year, Halloween), and 18 color slots. Power state, brightness, mode, and effect persist across power loss.

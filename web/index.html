@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <meta name="theme-color" content="#dfd3bd">
   <title>Atmospheric Light Slim — Прошивальщик</title>
-  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
   <style>
     :root {
+      color-scheme: light dark;
       --desk: #d6cbb8;
       --win-bg: #ebe3d3;
       --paper: #f7f2e7;
@@ -23,6 +26,34 @@
       --link: #7c3a14;
       --link-visited: #5e3b4d;
     }
+
+    /* Declare dark theme support with the same warm light palette so Samsung Internet
+       and Chromium Auto Dark skip forced color inversion. */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: light dark;
+        --desk: #d6cbb8;
+        --win-bg: #ebe3d3;
+        --paper: #f7f2e7;
+        --ink: #2b241d;
+        --ink-soft: #5c5144;
+        --bevel-hi: #fffdf7;
+        --bevel-mid: #c5baa4;
+        --bevel-lo: #7a6e5d;
+        --bevel-dark: #3a3228;
+        --title-a: #5a3825;
+        --title-b: #8c5a36;
+        --warm-accent: #b85d19;
+        --warm-glow: #f5b951;
+        --link: #7c3a14;
+        --link-visited: #5e3b4d;
+      }
+      html, body {
+        background-color: var(--desk);
+        color: var(--ink);
+      }
+    }
+    input, button, select, textarea { color-scheme: light; }
 
     * { box-sizing: border-box; }
 
@@ -862,6 +893,349 @@
       .bc-sticker-head, .bc-sticker-foot { font-size: 9px; }
     }
 
+
+    /* Disabled caption buttons (e.g. × while flashing) */
+    button.bc-x:disabled {
+      color: var(--bevel-lo);
+      text-shadow: 1px 1px 0 var(--bevel-hi);
+      cursor: default;
+    }
+
+    button.bc-x:disabled svg {
+      filter: drop-shadow(1px 1px 0 var(--bevel-hi));
+    }
+
+    button.bc-x:disabled:active {
+      border-top: 1px solid var(--bevel-hi);
+      border-left: 1px solid var(--bevel-hi);
+      border-right: 1px solid var(--bevel-dark);
+      border-bottom: 1px solid var(--bevel-dark);
+    }
+
+    /* Board status LED pill next to the flash button */
+    .board-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px 4px 8px;
+      min-height: 27px;
+      background: #e5dcc9;
+      border-top: 1px solid var(--bevel-lo);
+      border-left: 1px solid var(--bevel-lo);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 1px solid var(--bevel-hi);
+      font-family: "Courier New", Courier, monospace;
+      font-size: 11px;
+      font-weight: bold;
+      color: var(--ink-soft);
+      white-space: nowrap;
+      user-select: none;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .board-led {
+      width: 10px;
+      height: 10px;
+      border-radius: 1px;
+      flex-shrink: 0;
+      box-sizing: border-box;
+      background: #c7bda8;
+      border: 1px solid #8a7f6c;
+      border-right-color: #f8f2e6;
+      border-bottom-color: #f8f2e6;
+      box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.22);
+    }
+    button.board-status {
+      appearance: none;
+      -webkit-appearance: none;
+      margin: 0;
+      text-align: left;
+      cursor: default;
+    }
+    button.board-status.idle-click {
+      cursor: pointer;
+    }
+    button.board-status.idle-click:hover {
+      background: #ece4d3;
+      color: var(--ink);
+    }
+    button.board-status.idle-click:active {
+      box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.14);
+    }
+    button.board-status:disabled {
+      cursor: default;
+      opacity: 1;
+    }
+    button.board-status.checking {
+      cursor: wait;
+      opacity: 0.85;
+    }
+    .board-status.ok {
+      color: #1f4a1d;
+      background: #e3e6cf;
+    }
+    .board-status.ok .board-led {
+      background: radial-gradient(circle at 50% 50%, #e4ffcf 0%, #63de4d 58%, #34a626 100%);
+      border-color: #2f7d24;
+      border-right-color: #d9f2cf;
+      border-bottom-color: #d9f2cf;
+      box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.6), 0 0 3px rgba(99, 222, 77, 0.55);
+      animation: board-led-ok 1.8s ease-in-out infinite;
+    }
+    .board-status.outdated {
+      color: #6b4a08;
+      background: #efe4c8;
+    }
+    .board-status.outdated .board-led {
+      background: radial-gradient(circle at 50% 50%, #fff7cc 0%, #f0be30 58%, #c2870e 100%);
+      border-color: #9e6c0a;
+      border-right-color: #f7ebc8;
+      border-bottom-color: #f7ebc8;
+      box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.6), 0 0 3px rgba(240, 190, 48, 0.55);
+      animation: board-led-warn 1.8s ease-in-out infinite;
+    }
+    .board-status.nofw {
+      color: #7a1e18;
+      background: #eed6cf;
+    }
+    .board-status.nofw .board-led {
+      background: radial-gradient(circle at 50% 50%, #ffd4cc 0%, #e8483c 58%, #a62018 100%);
+      border-color: #871c15;
+      border-right-color: #f5d2cc;
+      border-bottom-color: #f5d2cc;
+      box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.55), 0 0 3px rgba(232, 72, 60, 0.55);
+      animation: board-led-err 1.8s ease-in-out infinite;
+    }
+    @keyframes board-led-ok {
+      0%, 100% { box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.58), 0 0 3px rgba(99, 222, 77, 0.5); }
+      50% { box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.72), 0 0 4px 1px rgba(99, 222, 77, 0.7); }
+    }
+    @keyframes board-led-warn {
+      0%, 100% { box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.58), 0 0 3px rgba(240, 190, 48, 0.5); }
+      50% { box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.72), 0 0 4px 1px rgba(240, 190, 48, 0.72); }
+    }
+    @keyframes board-led-err {
+      0%, 100% { box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.55), 0 0 3px rgba(232, 72, 60, 0.5); }
+      50% { box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.7), 0 0 4px 1px rgba(232, 72, 60, 0.72); }
+    }
+
+    /* Custom retro flashing window (Windows 95/98 style) */
+    .flash-win {
+      width: min(450px, calc(100vw - 20px));
+      z-index: 1000;
+    }
+
+    #flash-shield { z-index: 999; }
+
+    .flash-win .bc-titlebar { cursor: default; }
+
+    @media (hover: hover) and (pointer: fine) and (min-width: 641px) {
+      .flash-win .bc-titlebar { cursor: move; touch-action: none; }
+    }
+
+    .flash-body { padding: 14px 14px 12px; }
+
+    .flash-label {
+      display: block;
+      margin: 0 0 5px;
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--ink);
+    }
+
+    /* Classic combobox: sunken field + raised dropdown arrow */
+    .flash-combo {
+      display: flex;
+      align-items: stretch;
+      height: 26px;
+    }
+
+    .flash-combo-field {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
+      padding: 2px 7px;
+      text-align: left;
+      background: #fffdf6;
+      color: var(--ink-soft);
+      font-family: Verdana, Tahoma, sans-serif;
+      font-size: 12px;
+      line-height: 18px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border-top: 2px solid var(--bevel-dark);
+      border-left: 2px solid var(--bevel-dark);
+      border-right: 1px solid var(--bevel-hi);
+      border-bottom: 2px solid var(--bevel-hi);
+      box-shadow: inset 1px 1px 0 var(--bevel-lo);
+      cursor: pointer;
+      border-radius: 0;
+    }
+
+    .flash-combo-field.picked { color: var(--ink); }
+
+    .flash-combo-field:focus-visible {
+      outline: 1px dotted var(--ink);
+      outline-offset: -4px;
+    }
+
+    .flash-combo-btn {
+      flex: 0 0 26px;
+      width: 26px;
+      height: 26px;
+      margin: 0 0 0 1px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--win-bg);
+      color: var(--ink);
+      border-top: 2px solid var(--bevel-hi);
+      border-left: 2px solid var(--bevel-hi);
+      border-right: 2px solid var(--bevel-dark);
+      border-bottom: 2px solid var(--bevel-dark);
+      box-shadow: inset -1px -1px 0 var(--bevel-lo);
+      cursor: pointer;
+      border-radius: 0;
+    }
+
+    .flash-combo-btn svg {
+      display: block;
+      fill: currentColor;
+    }
+
+    .flash-combo-btn:active,
+    .flash-combo.pressed .flash-combo-btn {
+      border-top: 2px solid var(--bevel-dark);
+      border-left: 2px solid var(--bevel-dark);
+      border-right: 2px solid var(--bevel-hi);
+      border-bottom: 2px solid var(--bevel-hi);
+      box-shadow: inset 1px 1px 0 var(--bevel-lo);
+    }
+
+    .flash-combo-btn:active svg,
+    .flash-combo.pressed .flash-combo-btn svg {
+      transform: translate(1px, 1px);
+    }
+
+    .flash-info {
+      margin: 7px 1px 12px;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .flash-erase {
+      margin: 0;
+      align-items: center;
+      font-weight: bold;
+    }
+
+    .flash-erase-help {
+      margin: 5px 0 0 21px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--ink-soft);
+    }
+
+    .flash-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 11px;
+      border-top: 1px solid var(--bevel-mid);
+      box-shadow: 0 -1px 0 var(--bevel-hi);
+    }
+
+    .flash-actions .btn-90s { min-width: 92px; justify-content: center; }
+
+    /* Screen 2: progress */
+    .flash-prog-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin: 0 0 5px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .flash-pct {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 13px;
+      font-weight: bold;
+      color: var(--title-a);
+    }
+
+    .flash-pct.done { color: var(--ink); }
+
+    /* Windows 95 segmented progress bar, strictly square corners */
+    .flash-bar {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      height: 22px;
+      padding: 3px;
+      background: var(--win-bg);
+      border-radius: 0;
+      border-top: 2px solid var(--bevel-dark);
+      border-left: 2px solid var(--bevel-dark);
+      border-right: 2px solid var(--bevel-hi);
+      border-bottom: 2px solid var(--bevel-hi);
+      box-shadow: inset 1px 1px 0 var(--bevel-lo);
+      overflow: hidden;
+    }
+
+    .flash-brick {
+      flex: 1 1 0;
+      min-width: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+
+    .flash-brick.on { background: #2f8a36; }
+
+    .flash-bar.done .flash-brick.on { background: #2f8a36; }
+
+    .flash-log {
+      margin-top: 10px;
+      height: 118px;
+      overflow-y: auto;
+      padding: 5px 8px;
+      background: #fffdf6;
+      color: var(--ink);
+      font-family: "Courier New", Courier, monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      border-radius: 0;
+      border-top: 2px solid var(--bevel-dark);
+      border-left: 2px solid var(--bevel-dark);
+      border-right: 2px solid var(--bevel-hi);
+      border-bottom: 2px solid var(--bevel-hi);
+      box-shadow: inset 1px 1px 0 var(--bevel-lo);
+    }
+
+    .flash-log div { white-space: pre-wrap; word-break: break-word; }
+    .flash-log .lg-ok { color: var(--ink); }
+    .flash-log .lg-cur { color: var(--title-a); font-weight: bold; }
+    .flash-log .lg-err { color: #8a2419; font-weight: bold; }
+
+    /* Attention flash for the custom flashing window */
+    .bc-win.fl-attn .bc-titlebar { animation: bc-flash-title 0.6s steps(1, end); }
+    .btn-90s.fl-attn { animation: fl-flash-btn 0.6s steps(1, end); }
+
+    @keyframes fl-flash-btn {
+      0%, 25%, 50%, 75% {
+        background: var(--warm-glow);
+        outline: 1px dotted var(--ink);
+        outline-offset: -5px;
+        box-shadow: inset -1px -1px 0 var(--bevel-lo), 0 0 0 1px var(--warm-accent);
+      }
+    }
+
     .hidden { display: none !important; }
 
     @media (max-width: 480px) {
@@ -921,14 +1295,15 @@
         <p data-lang="en" class="hidden">Connect your <strong>ESP32-C3 SuperMini</strong> via USB-C and click below. This writes the partition table, mini-updater, and main firmware in one go — future updates arrive over Wi-Fi.</p>
 
         <div class="flash-row">
-          <esp-web-install-button manifest="./manifest.json">
-            <button slot="activate" class="btn-90s btn-primary" type="button">
-              <span data-lang="ru">Прошить гирлянду</span>
-              <span data-lang="en" class="hidden">Flash Firmware</span>
-            </button>
-          </esp-web-install-button>
-          <span class="note" data-lang="ru">Chrome или Edge на компьютере. При первой прошивке отметьте «Erase device».</span>
-          <span class="note hidden" data-lang="en">Desktop Chrome or Edge required. Check “Erase device” on first flash.</span>
+          <button type="button" class="btn-90s btn-primary" id="flash-open-btn" aria-haspopup="dialog" aria-controls="flash-modal">
+            <span data-lang="ru">Прошить плату</span>
+            <span data-lang="en" class="hidden">Flash Firmware</span>
+          </button>
+          <button type="button" class="board-status" id="board-status" role="status" aria-live="polite">
+            <span class="board-led" aria-hidden="true"></span>
+            <span id="board-status-text"></span>
+          </button>
+          <span class="note hidden" id="flash-browser-note"></span>
         </div>
       </fieldset>
 
@@ -1060,6 +1435,59 @@
           <span data-lang="ru">Закрыть</span>
           <span data-lang="en" class="hidden">Close</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bc-shield hidden" id="flash-shield" aria-hidden="true"></div>
+
+  <div class="bc-win flash-win hidden" id="flash-modal" aria-modal="true" role="dialog" aria-labelledby="flash-title">
+    <div class="bc-titlebar" id="flash-titlebar">
+      <div class="bc-title">
+        <span class="title-lamp" aria-hidden="true"></span>
+        <span id="flash-title"><span data-lang="ru">Прошивка платы</span><span data-lang="en" class="hidden">Flash Firmware</span></span>
+      </div>
+      <button type="button" class="bc-x" id="flash-x" aria-label="Закрыть / Close"><svg width="8" height="7" viewBox="0 0 8 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect x="0" y="0" width="2" height="1"/><rect x="6" y="0" width="2" height="1"/><rect x="1" y="1" width="2" height="1"/><rect x="5" y="1" width="2" height="1"/><rect x="2" y="2" width="4" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="2" y="4" width="4" height="1"/><rect x="1" y="5" width="2" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="0" y="6" width="2" height="1"/><rect x="6" y="6" width="2" height="1"/></svg></button>
+    </div>
+    <div class="flash-body">
+      <div id="flash-screen-1">
+        <label class="flash-label" for="flash-dev-field"><span data-lang="ru">Выберите устройство</span><span data-lang="en" class="hidden">Select device</span></label>
+        <div class="flash-combo" id="flash-combo">
+          <button type="button" class="flash-combo-field" id="flash-dev-field" aria-haspopup="listbox"></button>
+          <button type="button" class="flash-combo-btn" id="flash-dev-btn" aria-label="Выбрать устройство / Select device">
+            <svg width="7" height="4" viewBox="0 0 7 4" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect x="0" y="0" width="7" height="1"/><rect x="1" y="1" width="5" height="1"/><rect x="2" y="2" width="3" height="1"/><rect x="3" y="3" width="1" height="1"/></svg>
+          </button>
+        </div>
+        <div class="flash-info" id="flash-info">Atmospheric Light Slim</div>
+
+        <label class="cfg-check flash-erase">
+          <input type="checkbox" id="flash-erase" checked>
+          <span data-lang="ru">Очистить память (Erase device)</span>
+          <span data-lang="en" class="hidden">Erase device memory</span>
+        </label>
+        <p class="flash-erase-help" data-lang="ru">Если это первая прошивка или что-то работает не так — оставьте галочку включённой: плата очистится до состояния «чистого устройства» и создаст новый код Matter.</p>
+        <p class="flash-erase-help hidden" data-lang="en">Recommended for first flash or if something isn't working — keep it checked: the board resets to a clean device and generates a new Matter code.</p>
+
+        <div class="flash-actions">
+          <button type="button" class="btn-90s btn-primary" id="flash-start" disabled>
+            <span data-lang="ru">Прошить</span>
+            <span data-lang="en" class="hidden">Flash</span>
+          </button>
+          <button type="button" class="btn-90s" id="flash-cancel">
+            <span data-lang="ru">Отмена</span>
+            <span data-lang="en" class="hidden">Cancel</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="flash-screen-2" class="hidden">
+        <div class="flash-prog-head">
+          <span id="flash-stage"></span>
+          <span class="flash-pct" id="flash-pct">0%</span>
+        </div>
+        <div class="flash-bar" id="flash-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <div class="flash-log" id="flash-log" role="log" aria-live="polite"></div>
+        <div class="flash-actions" id="flash-actions-2"></div>
       </div>
     </div>
   </div>
@@ -1204,7 +1632,12 @@
     // strong B5 partial, ~10 ms attack, body decay over ~0.25 s, B5 ringing in the
     // reverberant tail up to ~1.05 s; bright hammer attack that quickly turns mellow.
     let _errAudio = null;
+    let _pageInteracted = false;
+    const _markInteracted = () => { _pageInteracted = true; };
+    document.addEventListener("pointerdown", _markInteracted, { once: true, capture: true });
+    document.addEventListener("keydown", _markInteracted, { once: true, capture: true });
     function playWinErrorSound() {
+      if (!_pageInteracted) return;
       try {
         if (!_errAudio) {
           _errAudio = new Audio("./error.mp3");
@@ -1416,11 +1849,15 @@
     });
     bcCopyBtn.addEventListener("click", e => copyFromDigits(bcCopyBtn, e, true));
 
+    let flashManifestVersion = "";
     fetch("./manifest.json")
       .then(r => r.ok ? r.json() : null)
       .then(m => {
         if (m && m.version) {
-          document.getElementById("ver-status").textContent = "v" + m.version + " • ESP32-C3 • Matter";
+          flashManifestVersion = String(m.version).replace(/^v/i, "");
+          document.getElementById("ver-status").textContent = "v" + flashManifestVersion + " • ESP32-C3 • Matter";
+          if (typeof renderBoardStatus === "function") renderBoardStatus();
+          if (typeof renderFlashInfo === "function") renderFlashInfo();
         }
       })
       .catch(() => {});
@@ -1438,10 +1875,10 @@
       cfgStatus.className = "cfg-status" + (cfgStatusState.kind ? " " + cfgStatusState.kind : "");
     }
 
-    function setCfgStatus(kind, ru, en) {
+    function setCfgStatus(kind, ru, en, silent = false) {
       cfgStatusState = { kind, ru, en };
       renderCfgStatus();
-      if (kind === "err") playWinErrorSound();
+      if (kind === "err" && !silent) playWinErrorSound();
     }
 
     document.querySelectorAll(".preset-btn").forEach(btn => {
@@ -1450,14 +1887,29 @@
       });
     });
 
-    const hasWebSerial = "serial" in navigator;
+    const hasWebSerial = !!(navigator && navigator.serial && typeof navigator.serial.requestPort === "function");
+    const flashBrowserNote = document.getElementById("flash-browser-note");
+    function renderFlashBrowserNote() {
+      if (!flashBrowserNote) return;
+      if (hasWebSerial) {
+        flashBrowserNote.classList.add("hidden");
+        flashBrowserNote.textContent = "";
+      } else {
+        flashBrowserNote.classList.remove("hidden");
+        flashBrowserNote.textContent = lang === "ru"
+          ? "Откройте страницу в Chrome или Edge на компьютере — в данном браузере прошивка недоступна."
+          : "Open this page in desktop Chrome or Edge — flashing is unavailable in this browser.";
+      }
+    }
+    renderFlashBrowserNote();
     if (!hasWebSerial) {
       saveBtn.disabled = true;
       readBtn.disabled = true;
       setCfgStatus(
         "err",
         "Web Serial недоступен в этом браузере. Откройте страницу в Chrome или Edge на компьютере.",
-        "Web Serial is unavailable in this browser. Open this page in desktop Chrome or Edge."
+        "Web Serial is unavailable in this browser. Open this page in desktop Chrome or Edge.",
+        true
       );
     } else {
       renderCfgStatus();
@@ -1470,6 +1922,12 @@
       renderCfgStatus();
       renderMatterStatus();
       renderPairingBox();
+      renderBoardStatus();
+      renderFlashDevice();
+      renderFlashInfo();
+      renderFlashBrowserNote();
+      flRenderLog();
+      flStage.textContent = lang === "ru" ? flStageState.ru : flStageState.en;
     };
     renderPairingBox();
     if (!hasWebSerial) {
@@ -1479,7 +1937,7 @@
 
     // Remembers the board's serial port so the picker is shown only once
     let rememberedPort = null;
-    if ("serial" in navigator) {
+    if (hasWebSerial) {
       try {
         navigator.serial.addEventListener("disconnect", e => {
           if (e.target === rememberedPort || e.port === rememberedPort) rememberedPort = null;
@@ -1660,6 +2118,7 @@
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");
           }
+          markBoardResponding(ver, rememberedPort);
           const verSuffix = ver ? " · v" + ver : "";
           setCfgStatus(
             "ok",
@@ -1667,6 +2126,7 @@
             "Read: " + n + " LEDs, auto-OTA " + (autoOta ? "on" : "off") + verSuffix
           );
         } else if (res.err === "timeout") {
+          markBoardNoFirmware(rememberedPort);
           setCfgStatus(
             "err",
             "Плата не ответила за 5 с. Убедитесь, что прошита свежая версия прошивки.",
@@ -1709,6 +2169,7 @@
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");
           }
+          markBoardResponding("", rebooted ? null : rememberedPort);
           if (rebooted) rememberedPort = null;
           setCfgStatus(
             "ok",
@@ -1752,6 +2213,7 @@
           const qr = res.match[5] || "";
           ledsInput.value = String(n);
           autoOtaCheckbox.checked = autoOta;
+          markBoardResponding(res.match[3] || "", rememberedPort);
           if (mat && qr) {
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");
@@ -1763,6 +2225,7 @@
             );
           }
         } else if (res.err === "timeout") {
+          markBoardNoFirmware(rememberedPort);
           setMatterStatus(
             "err",
             "Плата не ответила. Проверьте USB и нажмите «Считать» ещё раз.",
@@ -1814,6 +2277,7 @@
           const mat = res.match[1];
           const qr = res.match[2];
           setMatterCode(mat, qr);
+          markBoardResponding("", null);
           rememberedPort = null; // board reboots after MAT_NEW
           setMatterStatus(
             "ok",
@@ -1846,100 +2310,695 @@
       }
     });
 
-    // Auto-read the newly generated Matter code right after esp-web-tools finishes flashing
-    let autoReadInFlight = false;
-    async function autoReadMatterAfterFlash() {
-      if (!hasWebSerial || autoReadInFlight) return;
-      autoReadInFlight = true;
-      setMatterBusy(true);
-      setMatterStatus("", "Ожидание запуска платы после прошивки...", "Waiting for board to boot after flashing...");
-      try {
-        rememberedPort = null;
-        await new Promise(r => setTimeout(r, 1400));
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const port = await findAuthorizedPort();
-          if (port) {
-            try {
-              const res = await talkToPort(
-                port,
-                "CFG GET",
-                /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/
-              );
-              if (res && res.match) {
-                rememberedPort = port;
-                const n = parseInt(res.match[1], 10);
-                const autoOta = res.match[2] === "1";
-                const mat = res.match[4] || "";
-                const qr = res.match[5] || "";
-                ledsInput.value = String(n);
-                autoOtaCheckbox.checked = autoOta;
-                if (mat && qr) {
-                  setMatterCode(mat, qr);
-                  setMatterStatus("ok", "Код Matter считан с платы после прошивки.", "Matter code read from board after flashing.");
-                  return;
-                }
-              }
-            } catch (_) {}
-          }
-          await new Promise(r => setTimeout(r, 1100));
-        }
-        setMatterStatus(
-          "",
-          "Прошивка завершена. Нажмите «Считать», чтобы получить код Matter.",
-          "Flashing finished. Click Read to fetch the Matter code."
-        );
-      } finally {
-        autoReadInFlight = false;
-        setMatterBusy(false);
+    // ===== Custom retro flashing window powered by esptool-js (replaces esp-web-tools) =====
+    const ESPTOOL_JS_URL = "https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/bundle.js";
+    const FLASH_MANIFEST_URL = "./manifest.json";
+    const CFG_GET_RE = /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/;
+
+    const flashOpenBtn = document.getElementById("flash-open-btn");
+    const boardStatus = document.getElementById("board-status");
+    const boardStatusText = document.getElementById("board-status-text");
+    const flWin = document.getElementById("flash-modal");
+    const flBar = document.getElementById("flash-titlebar");
+    const flShield = document.getElementById("flash-shield");
+    const flX = document.getElementById("flash-x");
+    const flScreen1 = document.getElementById("flash-screen-1");
+    const flScreen2 = document.getElementById("flash-screen-2");
+    const flCombo = document.getElementById("flash-combo");
+    const flDevField = document.getElementById("flash-dev-field");
+    const flDevBtn = document.getElementById("flash-dev-btn");
+    const flInfo = document.getElementById("flash-info");
+    const flErase = document.getElementById("flash-erase");
+    const flStart = document.getElementById("flash-start");
+    const flCancel = document.getElementById("flash-cancel");
+    const flStage = document.getElementById("flash-stage");
+    const flPct = document.getElementById("flash-pct");
+    const flProg = document.getElementById("flash-bar");
+    const flLog = document.getElementById("flash-log");
+    const flActions2 = document.getElementById("flash-actions-2");
+
+    let flashManifest = null;
+    let flashManifestPromise = null;
+    let boardResponding = false;
+    let boardRespondingVer = "";
+    let boardRespondingPort = null;
+
+    let flPort = null;
+    let flState = "setup"; // setup | running | error | done
+    let flDrag = null;
+    let flFlashTimer = null;
+    let flLogLines = [];
+    let flStageState = { ru: "", en: "" };
+    let flPercent = 0;
+    let flBrickCount = 0;
+    const flBricks = [];
+
+    function loadFlashManifest() {
+      if (flashManifest) return Promise.resolve(flashManifest);
+      if (!flashManifestPromise) {
+        flashManifestPromise = fetch(FLASH_MANIFEST_URL, { cache: "no-cache" })
+          .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .then(m => { flashManifest = m; return m; })
+          .catch(e => { flashManifestPromise = null; throw e; });
+      }
+      return flashManifestPromise;
+    }
+
+    function manifestBuildFor(m, chipName) {
+      const builds = (m && Array.isArray(m.builds)) ? m.builds : [];
+      return builds.find(b => b.chipFamily === chipName) || builds.find(b => b.chipFamily === "ESP32-C3") || builds[0] || null;
+    }
+
+    // ----- Board status LED on the main page -----
+    // boardState: "idle" (grey) | "ok" (green) | "outdated" (yellow) | "nofw" (red)
+    let boardState = "idle";
+
+    function compareSemver(a, b) {
+      const pa = String(a || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
+      const pb = String(b || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
+      const len = Math.max(pa.length, pb.length, 3);
+      for (let i = 0; i < len; i++) {
+        const da = pa[i] || 0, db = pb[i] || 0;
+        if (da !== db) return da - db;
+      }
+      return 0;
+    }
+
+    function computeBoardState() {
+      if (boardState === "idle" || boardState === "nofw") return boardState;
+      const cur = String(boardRespondingVer || "").replace(/^v/i, "");
+      const latest = String(flashManifestVersion || "").replace(/^v/i, "");
+      if (latest) {
+        if (!cur || compareSemver(cur, latest) < 0) return "outdated";
+      }
+      return "ok";
+    }
+
+    let boardChecking = false;
+
+    function renderBoardStatus() {
+      const st = computeBoardState();
+      const cur = String(boardRespondingVer || "").replace(/^v/i, "");
+      const latest = String(flashManifestVersion || "").replace(/^v/i, "");
+      boardStatus.classList.remove("ok", "outdated", "nofw", "idle-click", "checking");
+      if (boardChecking) boardStatus.classList.add("checking");
+      if (st !== "idle") boardStatus.classList.add(st);
+
+      const canClickIdle = st === "idle" && hasWebSerial && !boardChecking;
+      boardStatus.classList.toggle("idle-click", canClickIdle);
+      boardStatus.disabled = boardChecking || (st !== "idle") || !hasWebSerial;
+
+      boardStatus.removeAttribute("data-tip-ru");
+      boardStatus.removeAttribute("data-tip-en");
+
+      if (boardChecking) {
+        boardStatusText.textContent = lang === "ru" ? "Проверка…" : "Checking…";
+      } else if (st === "ok") {
+        const vs = cur ? " v" + cur : (latest ? " v" + latest : "");
+        boardStatusText.textContent = (lang === "ru" ? "Актуальная прошивка" : "Up-to-date firmware") + vs;
+      } else if (st === "outdated") {
+        const vs = cur ? " v" + cur : "";
+        boardStatusText.textContent = (lang === "ru" ? "Прошивка устарела" : "Firmware outdated") + vs;
+      } else if (st === "nofw") {
+        boardStatusText.textContent = lang === "ru" ? "Прошивка не обнаружена!" : "No firmware detected!";
+      } else {
+        boardStatusText.textContent = lang === "ru" ? "Проверить прошивку" : "Check firmware";
       }
     }
 
-    function watchInstallDialog(dlg) {
-      let sawInstalling = false;
-      let triggered = false;
-      const checkState = () => {
-        if (triggered) return;
-        const st = String(dlg._state || dlg.state || "").toUpperCase();
-        if (st === "INSTALLING" || st === "ERASING" || st === "WRITING" || st === "PREPARING") {
-          sawInstalling = true;
-        } else if (st === "FINISHED") {
-          sawInstalling = true;
-          triggered = true;
-          clearInterval(poll);
-          autoReadMatterAfterFlash();
+    boardStatus.addEventListener("click", async () => {
+      if (!hasWebSerial || boardChecking || computeBoardState() !== "idle") return;
+      tipHide();
+      boardChecking = true;
+      renderBoardStatus();
+      try {
+        const res = await sendBoardCommand("CFG GET", CFG_GET_RE);
+        if (!res) return;
+        if (res.match) {
+          applyCfgGetMatch(res.match, rememberedPort);
+        } else if (res.err === "timeout") {
+          markBoardNoFirmware(rememberedPort);
+        } else {
+          markBoardNoFirmware(rememberedPort);
         }
-      };
-      const poll = setInterval(() => {
-        if (!document.body.contains(dlg)) {
-          clearInterval(poll);
-          if (sawInstalling && !triggered) {
-            triggered = true;
-            autoReadMatterAfterFlash();
-          }
-          return;
-        }
-        checkState();
-      }, 300);
-      dlg.addEventListener("closed", () => {
-        clearInterval(poll);
-        if (sawInstalling && !triggered) {
-          triggered = true;
-          autoReadMatterAfterFlash();
-        }
-      }, { once: true });
+      } catch (e) {
+        handleSerialError(e);
+      } finally {
+        boardChecking = false;
+        renderBoardStatus();
+      }
+    });
+
+    function markBoardResponding(ver, port) {
+      boardResponding = true;
+      boardState = "ok";
+      boardRespondingVer = ver ? String(ver).replace(/^v/i, "") : "";
+      if (port) boardRespondingPort = port;
+      renderBoardStatus();
     }
 
-    if (typeof MutationObserver !== "undefined") {
-      new MutationObserver(muts => {
-        for (const m of muts) {
-          for (const node of m.addedNodes) {
-            if (node && node.nodeType === 1 && node.tagName && node.tagName.toLowerCase() === "ewt-install-dialog") {
-              watchInstallDialog(node);
-            }
-          }
-        }
-      }).observe(document.body, { childList: true });
+    function markBoardNoFirmware(port) {
+      boardResponding = false;
+      boardState = "nofw";
+      boardRespondingVer = "";
+      if (port) boardRespondingPort = port;
+      renderBoardStatus();
     }
+
+    function markBoardIdle() {
+      boardResponding = false;
+      boardState = "idle";
+      boardRespondingVer = "";
+      boardRespondingPort = null;
+      renderBoardStatus();
+    }
+
+    // Apply a successful CFG GET reply everywhere on the main page
+    function applyCfgGetMatch(m, port) {
+      ledsInput.value = String(parseInt(m[1], 10));
+      autoOtaCheckbox.checked = m[2] === "1";
+      const mat = m[4] || "";
+      const qr = m[5] || "";
+      if (mat && qr) {
+        setMatterCode(mat, qr);
+        setMatterStatus("", "", "");
+      }
+      markBoardResponding(m[3] || "", port || rememberedPort);
+      return !!(mat && qr);
+    }
+
+    if (hasWebSerial) {
+      try {
+        navigator.serial.addEventListener("disconnect", e => {
+          const p = e.target || e.port;
+          if (boardState === "idle") return;
+          if (!boardRespondingPort || p === boardRespondingPort || p === rememberedPort) markBoardIdle();
+        });
+      } catch (_) {}
+    }
+
+    // ----- Modal helpers -----
+    function flIsOpen() { return !flWin.classList.contains("hidden"); }
+
+    function flCenter() {
+      flWin.style.left = "50%";
+      flWin.style.top = "50%";
+      flWin.style.transform = "translate(-50%, -50%)";
+    }
+
+    function flPlace(left, top) {
+      const w = flWin.offsetWidth;
+      const barH = flBar.offsetHeight + 6;
+      const keep = Math.min(80, w);
+      left = Math.min(Math.max(left, keep - w), window.innerWidth - keep);
+      top = Math.min(Math.max(top, 0), window.innerHeight - barH);
+      flWin.style.transform = "none";
+      flWin.style.left = left + "px";
+      flWin.style.top = top + "px";
+    }
+
+    function portLabel(port) {
+      let vid, pid;
+      try { const i = port.getInfo(); vid = i.usbVendorId; pid = i.usbProductId; } catch (_) {}
+      const hex = n => n.toString(16).toUpperCase().padStart(4, "0");
+      if (vid === 0x303A) {
+        if (pid === 0x1001) return "ESP32-C3 (USB-JTAG/Serial)";
+        return "Espressif USB Serial (" + hex(vid) + ":" + (pid !== undefined ? hex(pid) : "????") + ")";
+      }
+      if (vid !== undefined) return "USB Serial (" + hex(vid) + ":" + (pid !== undefined ? hex(pid) : "????") + ")";
+      return lang === "ru" ? "Последовательный порт" : "Serial port";
+    }
+
+    function renderFlashDevice() {
+      if (flPort) {
+        flDevField.textContent = portLabel(flPort);
+        flDevField.classList.add("picked");
+      } else {
+        flDevField.textContent = lang === "ru" ? "Не выбрано…" : "Not selected…";
+        flDevField.classList.remove("picked");
+      }
+      flStart.disabled = !flPort || flState === "running";
+    }
+
+    function renderFlashInfo() {
+      const v = (flashManifest && flashManifest.version) || flashManifestVersion;
+      const clean = v ? String(v).replace(/^v/i, "") : "";
+      flInfo.textContent = clean ? "Atmospheric Light Slim · v" + clean : "Atmospheric Light Slim";
+    }
+
+    function flRenderLog() {
+      flLog.innerHTML = "";
+      for (const l of flLogLines) {
+        const d = document.createElement("div");
+        d.className = "lg-" + l.cls;
+        d.textContent = lang === "ru" ? l.ru : l.en;
+        flLog.appendChild(d);
+      }
+      flLog.scrollTop = flLog.scrollHeight;
+    }
+
+    function flLogAdd(cls, ru, en) {
+      // a finished step turns the previous "current" line into a done line
+      for (const l of flLogLines) {
+        if (l.cls !== "cur") continue;
+        if (cls === "err") { l.cls = "ok"; continue; } // keep the failed step's text as it was
+        l.cls = "ok";
+        l.ru = l.ru.replace(/^▸ /, "✓ ").replace("…", "");
+        l.en = l.en.replace(/^▸ /, "✓ ").replace("…", "");
+      }
+      flLogLines.push({ cls, ru, en });
+      flRenderLog();
+    }
+
+    function flSetStage(ru, en) {
+      flStageState = { ru, en };
+      flStage.textContent = lang === "ru" ? ru : en;
+    }
+
+    function flLayoutBricks() {
+      const inner = flProg.clientWidth - 6;
+      const n = Math.max(8, Math.floor((inner + 2) / 10));
+      if (n === flBrickCount) return;
+      flBrickCount = n;
+      flProg.innerHTML = "";
+      flBricks.length = 0;
+      for (let i = 0; i < n; i++) {
+        const b = document.createElement("span");
+        b.className = "flash-brick";
+        flProg.appendChild(b);
+        flBricks.push(b);
+      }
+      flPaintBricks();
+    }
+
+    function flPaintBricks() {
+      const on = flPercent >= 100 ? flBricks.length : Math.floor(flBricks.length * flPercent / 100);
+      flBricks.forEach((b, i) => b.classList.toggle("on", i < on));
+    }
+
+    function flSetPercent(p) {
+      flPercent = Math.max(0, Math.min(100, Math.floor(p)));
+      flPct.textContent = flPercent + "%";
+      flProg.setAttribute("aria-valuenow", String(flPercent));
+      if (!flBricks.length) flLayoutBricks();
+      flPaintBricks();
+    }
+
+    function flMakeBtn(id, cls, ru, en, disabled) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn-90s" + (cls ? " " + cls : "");
+      b.id = id;
+      b.disabled = !!disabled;
+      const s1 = document.createElement("span"); s1.setAttribute("data-lang", "ru"); s1.textContent = ru;
+      const s2 = document.createElement("span"); s2.setAttribute("data-lang", "en"); s2.textContent = en;
+      if (lang !== "ru") s1.classList.add("hidden"); else s2.classList.add("hidden");
+      b.append(s1, s2);
+      return b;
+    }
+
+    function flRenderActions2() {
+      flActions2.innerHTML = "";
+      if (flState === "running") {
+        flActions2.appendChild(flMakeBtn("flash-wait", "", "Не отключайте кабель", "Do not disconnect USB", true));
+      } else if (flState === "done") {
+        const done = flMakeBtn("flash-done", "btn-primary", "Готово", "Done", false);
+        done.addEventListener("click", closeFlashModal);
+        flActions2.appendChild(done);
+      } else if (flState === "error") {
+        const back = flMakeBtn("flash-back", "", "Назад", "Back", false);
+        back.addEventListener("click", () => flShowScreen(1));
+        const close = flMakeBtn("flash-close", "", "Закрыть", "Close", false);
+        close.addEventListener("click", closeFlashModal);
+        flActions2.append(back, close);
+      }
+    }
+
+    function flShowScreen(n) {
+      if (n === 1) {
+        flState = "setup";
+        flScreen1.classList.remove("hidden");
+        flScreen2.classList.add("hidden");
+        renderFlashDevice();
+        flDevField.focus({ preventScroll: true });
+      } else {
+        flScreen1.classList.add("hidden");
+        flScreen2.classList.remove("hidden");
+        flLayoutBricks();
+        flRenderActions2();
+      }
+      if (flWin.style.transform === "none") {
+        const r = flWin.getBoundingClientRect();
+        flPlace(r.left, r.top);
+      }
+    }
+
+    function flSetRunningLock(running) {
+      flX.disabled = running;
+      flashOpenBtn.disabled = running || !hasWebSerial;
+      setCfgBusy(running);
+      pairingCode.disabled = running || matterBusy || !hasWebSerial;
+      matterRefreshBtn.disabled = running || matterBusy || !hasWebSerial;
+    }
+
+    async function openFlashModal() {
+      if (!hasWebSerial) return;
+      if (!bcWin.classList.contains("hidden")) closeBarcodeWin();
+      flErase.checked = true;
+      flLogLines = [];
+      flRenderLog();
+      flProg.classList.remove("done");
+      flPct.classList.remove("done");
+      flSetPercent(0);
+      flWin.classList.remove("hidden");
+      flShield.classList.remove("hidden");
+      flCenter();
+      flShowScreen(1);
+
+      // Pre-fill an already known board so the user need not pick it again
+      if (!flPort && rememberedPort) flPort = rememberedPort;
+      renderFlashDevice();
+      if (!flPort) {
+        try {
+          const ports = await navigator.serial.getPorts();
+          const esp = ports.find(p => { try { return p.getInfo().usbVendorId === 0x303A; } catch (_) { return false; } });
+          if (esp && flIsOpen() && !flPort) { flPort = esp; renderFlashDevice(); }
+        } catch (_) {}
+      }
+      loadFlashManifest().then(m => {
+        if (m && m.version) flashManifestVersion = String(m.version).replace(/^v/i, "");
+        renderFlashInfo();
+        renderBoardStatus();
+      }).catch(() => renderFlashInfo());
+    }
+
+    function closeFlashModal() {
+      if (!flIsOpen() || flState === "running") return;
+      flWin.classList.add("hidden");
+      flShield.classList.add("hidden");
+      flWin.classList.remove("bc-flash");
+      clearTimeout(flFlashTimer);
+      flDrag = null;
+      tipHide();
+      flashOpenBtn.focus({ preventScroll: true });
+    }
+
+    function flAttentionTarget() {
+      if (flState === "setup") return !flStart.disabled ? flStart : flCancel;
+      const btns = [...flActions2.querySelectorAll("button")];
+      return btns.find(b => !b.disabled && b.classList.contains("btn-primary")) || btns.find(b => !b.disabled) || btns[0] || null;
+    }
+
+    function flAttention() {
+      playWinErrorSound();
+      const target = flAttentionTarget();
+      const flashTargets = [flWin, target].filter(Boolean);
+      flashTargets.forEach(t => t.classList.remove("fl-attn"));
+      void flWin.offsetWidth;
+      flashTargets.forEach(t => t.classList.add("fl-attn"));
+      clearTimeout(flFlashTimer);
+      flFlashTimer = setTimeout(() => flashTargets.forEach(t => t.classList.remove("fl-attn")), 650);
+      if (target) target.focus({ preventScroll: true });
+    }
+
+    async function flPickDevice() {
+      if (flState === "running") return;
+      flCombo.classList.add("pressed");
+      try {
+        const p = await navigator.serial.requestPort();
+        if (p) {
+          flPort = p;
+          rememberedPort = p;
+          renderFlashDevice();
+        }
+      } catch (_) {
+        // picker cancelled: keep the current selection
+      } finally {
+        flCombo.classList.remove("pressed");
+      }
+    }
+
+    flDevField.addEventListener("click", flPickDevice);
+    flDevBtn.addEventListener("click", flPickDevice);
+    flashOpenBtn.addEventListener("click", openFlashModal);
+    flCancel.addEventListener("click", closeFlashModal);
+    flX.addEventListener("click", closeFlashModal);
+    flShield.addEventListener("pointerdown", e => { e.preventDefault(); });
+    flShield.addEventListener("click", flAttention);
+
+    document.addEventListener("keydown", e => {
+      if (!flIsOpen()) return;
+      if (e.key === "Escape") { e.preventDefault(); closeFlashModal(); return; }
+      if (e.key !== "Tab") return;
+      const f = [...flWin.querySelectorAll("button, input")].filter(el => !el.disabled && el.offsetParent !== null);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      e.preventDefault();
+      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus({ preventScroll: true });
+    });
+
+    flBar.addEventListener("pointerdown", e => {
+      if (e.target.closest(".bc-x")) return;
+      if (e.pointerType !== "mouse" || e.button !== 0 || !bcDesktopDrag()) return;
+      const r = flWin.getBoundingClientRect();
+      flPlace(r.left, r.top);
+      flDrag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+      flBar.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    flBar.addEventListener("pointermove", e => {
+      if (!flDrag || e.pointerId !== flDrag.id) return;
+      if (!bcDesktopDrag()) { flDrag = null; flCenter(); return; }
+      flPlace(e.clientX - flDrag.dx, e.clientY - flDrag.dy);
+    });
+    const flEndDrag = e => { if (flDrag && e.pointerId === flDrag.id) flDrag = null; };
+    flBar.addEventListener("pointerup", flEndDrag);
+    flBar.addEventListener("pointercancel", flEndDrag);
+
+    window.addEventListener("resize", () => {
+      if (!flIsOpen()) return;
+      if (!flScreen2.classList.contains("hidden")) { flBrickCount = 0; flLayoutBricks(); }
+      if (!bcDesktopDrag() || flWin.style.transform !== "none") { flCenter(); return; }
+      const r = flWin.getBoundingClientRect();
+      flPlace(r.left, r.top);
+    });
+
+    // ----- Flashing -----
+    let esptoolModule = null;
+    async function loadEsptool() {
+      if (!esptoolModule) esptoolModule = await import(ESPTOOL_JS_URL);
+      return esptoolModule;
+    }
+
+    function ui8ToBstr(u8) {
+      let s = "";
+      for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      return s;
+    }
+
+    function flashErrorText(e) {
+      const name = (e && e.name) || "";
+      const msg = (e && e.message) || String(e || "");
+      if (name === "NetworkError" || /Failed to open|already open|busy/i.test(msg)) {
+        return { ru: "Порт занят или недоступен. Закройте Serial Monitor или другую вкладку с платой.", en: "Port is busy or unavailable. Close Serial Monitor or another tab using the board." };
+      }
+      if (/Failed to connect/i.test(msg)) {
+        return { ru: "Не удалось подключиться к плате. Переподключите USB или зажмите BOOT и попробуйте снова.", en: "Failed to connect to the board. Replug USB or hold BOOT and try again." };
+      }
+      return { ru: msg || name || "неизвестная ошибка", en: msg || name || "unknown error" };
+    }
+
+    async function flProbeBoardAfterFlash(port) {
+      await new Promise(r => setTimeout(r, 1500));
+      const candidates = [];
+      if (port) candidates.push(port);
+      try {
+        const ports = await navigator.serial.getPorts();
+        for (const p of ports) if (!candidates.includes(p)) candidates.push(p);
+      } catch (_) {}
+      for (let attempt = 0; attempt < 5; attempt++) {
+        for (const p of candidates) {
+          try {
+            const res = await talkToPort(p, "CFG GET", CFG_GET_RE);
+            if (res && res.match) {
+              rememberedPort = p;
+              const hasCode = applyCfgGetMatch(res.match, p);
+              return { ok: true, hasCode };
+            }
+          } catch (_) {}
+        }
+        await new Promise(r => setTimeout(r, 1100));
+      }
+      return { ok: false, hasCode: false };
+    }
+
+    async function startFlashing() {
+      if (!flPort || flState === "running") return;
+      const port = flPort;
+      const erase = flErase.checked;
+      flState = "running";
+      flLogLines = [];
+      flRenderLog();
+      flProg.classList.remove("done");
+      flPct.classList.remove("done");
+      flSetPercent(0);
+      flSetStage("Подключение…", "Connecting…");
+      flShowScreen(2);
+      flSetRunningLock(true);
+      markBoardIdle();
+      // the code belongs to the board being (re)flashed: show "Read" again until re-read
+      currentManualCode = "";
+      currentQrPayload = "";
+      renderPairingBox();
+
+      let transport = null;
+      let esploader = null;
+      try {
+        let mod;
+        try { mod = await loadEsptool(); }
+        catch (_) { throw new Error(lang === "ru" ? "Не удалось загрузить модуль прошивки esptool-js. Проверьте интернет." : "Failed to load the esptool-js flashing module. Check your internet connection."); }
+
+        flSetStage("Загрузка прошивки…", "Loading firmware…");
+        const manifest = await loadFlashManifest().catch(() => {
+          throw new Error(lang === "ru" ? "Не удалось загрузить manifest.json." : "Failed to load manifest.json.");
+        });
+        if (manifest.version) flashManifestVersion = String(manifest.version).replace(/^v/i, "");
+        const manifestUrl = new URL(FLASH_MANIFEST_URL, location.href).toString();
+
+        flSetStage("Подключение…", "Connecting…");
+        transport = new mod.Transport(port, false);
+        esploader = new mod.ESPLoader({ transport, baudrate: 115200, terminal: { clean() {}, writeLine() {}, write() {} } });
+        let chipDesc = "";
+        try {
+          chipDesc = await esploader.main();
+        } catch (e) {
+          throw new Error(/connect/i.test((e && e.message) || "") ? "Failed to connect" : ((e && e.message) || "Failed to connect"));
+        }
+        const chipName = (esploader.chip && esploader.chip.CHIP_NAME) || chipDesc || "";
+        if (!/ESP32-C3/i.test(chipName)) {
+          throw new Error(lang === "ru" ? "Подключена плата " + chipName + ", а нужна ESP32-C3." : "Connected board is " + chipName + ", but ESP32-C3 is required.");
+        }
+        flLogAdd("ok", "✓ Подключено: ESP32-C3", "✓ Connected: ESP32-C3");
+        try { await esploader.flashId(); } catch (_) {}
+
+        const build = manifestBuildFor(manifest, "ESP32-C3");
+        if (!build || !Array.isArray(build.parts) || !build.parts.length) {
+          throw new Error(lang === "ru" ? "В manifest.json нет сборки для ESP32-C3." : "manifest.json has no ESP32-C3 build.");
+        }
+
+        const fileArray = [];
+        const sizes = [];
+        let totalSize = 0;
+        for (const part of build.parts) {
+          const url = new URL(part.path, manifestUrl).toString();
+          const resp = await fetch(url, { cache: "no-cache" });
+          if (!resp.ok) throw new Error((lang === "ru" ? "Не удалось скачать " : "Failed to download ") + part.path + " (HTTP " + resp.status + ")");
+          const data = new Uint8Array(await resp.arrayBuffer());
+          fileArray.push({ data, address: part.offset });
+          sizes.push(data.length);
+          totalSize += data.length;
+        }
+        flLogAdd("ok", "✓ Загружены файлы прошивки (" + fileArray.length + ")", "✓ Firmware files loaded (" + fileArray.length + ")");
+
+        if (erase) {
+          flSetStage("Очистка памяти…", "Erasing memory…");
+          await esploader.eraseFlash();
+          flLogAdd("ok", "✓ Память очищена (Erase)", "✓ Memory erased (Erase)");
+        }
+
+        flSetStage("Запись прошивки", "Writing firmware");
+        flLogAdd("cur", "▸ Запись прошивки… 0%", "▸ Writing firmware… 0%");
+        let shownPct = 0;
+        await esploader.writeFlash({
+          fileArray,
+          flashSize: "keep",
+          flashMode: "keep",
+          flashFreq: "keep",
+          eraseAll: false,
+          compress: true,
+          reportProgress: (fileIndex, written, total) => {
+            let done = 0;
+            for (let i = 0; i < fileIndex && i < sizes.length; i++) done += sizes[i];
+            const frac = total > 0 ? Math.min(1, written / total) : 0;
+            done += frac * (sizes[fileIndex] || 0);
+            // keep 100% for the moment the board is reset and the port released
+            const pct = Math.min(99, Math.floor((done / Math.max(1, totalSize)) * 100));
+            if (pct < shownPct) return;
+            shownPct = pct;
+            flSetPercent(pct);
+            const last = flLogLines[flLogLines.length - 1];
+            if (last && last.cls === "cur") {
+              last.ru = "▸ Запись прошивки… " + pct + "%";
+              last.en = "▸ Writing firmware… " + pct + "%";
+              flRenderLog();
+            }
+          },
+        });
+        flLogAdd("ok", "✓ Запись завершена", "✓ Writing finished");
+
+        flSetStage("Перезагрузка платы…", "Rebooting board…");
+        // Same reset as esp-web-tools: assert RTS, then chip-specific release via after("hard_reset")
+        try {
+          await transport.setRTS(true);
+          await new Promise(r => setTimeout(r, 100));
+          await esploader.after("hard_reset");
+        } catch (_) {}
+        try { await transport.disconnect(); } catch (_) {}
+        transport = null;
+
+        flSetPercent(100);
+        flProg.classList.add("done");
+        flPct.classList.add("done");
+        flSetStage("Готово", "Done");
+        flLogAdd("ok", "✓ Прошивка завершена! Плата перезагрузилась.", "✓ Flashing complete! The board has rebooted.");
+
+        flLogAdd("cur", "▸ Проверка ответа платы (CFG GET)…", "▸ Checking board response (CFG GET)…");
+        rememberedPort = null;
+        const probe = await flProbeBoardAfterFlash(port);
+        if (probe.ok) {
+          rememberedPort = port;
+          flLogAdd("ok", probe.hasCode ? "✓ Плата отвечает, код Matter считан" : "✓ Плата отвечает", probe.hasCode ? "✓ Board responding, Matter code read" : "✓ Board responding");
+          if (probe.hasCode) setMatterStatus("ok", "Код Matter считан с платы после прошивки.", "Matter code read from board after flashing.");
+        } else {
+          flLogAdd("cur", "▸ Плата пока не ответила. Нажмите «Считать» на главной странице.", "▸ The board has not replied yet. Click Read on the main page.");
+          setMatterStatus("", "Прошивка завершена. Нажмите «Считать», чтобы получить код Matter.", "Flashing finished. Click Read to fetch the Matter code.");
+        }
+        flState = "done";
+      } catch (e) {
+        const t = flashErrorText(e);
+        flLogAdd("err", "✗ Ошибка: " + t.ru, "✗ Error: " + t.en);
+        flSetStage("Ошибка прошивки", "Flashing failed");
+        if (transport) {
+          try {
+            if (esploader) {
+              await transport.setRTS(true);
+              await new Promise(r => setTimeout(r, 100));
+              await esploader.after("hard_reset");
+            }
+          } catch (_) {}
+          try { await transport.disconnect(); } catch (_) {}
+        }
+        flState = "error";
+        playWinErrorSound();
+      } finally {
+        flSetRunningLock(false);
+        flRenderActions2();
+        const focusBtn = flActions2.querySelector("button:not(:disabled)");
+        if (focusBtn && flIsOpen()) focusBtn.focus({ preventScroll: true });
+      }
+    }
+
+    flStart.addEventListener("click", startFlashing);
+
+    if (!hasWebSerial) flashOpenBtn.disabled = true;
+    renderBoardStatus();
+    renderFlashDevice();
+    renderFlashInfo();
+    loadFlashManifest().then(m => {
+      if (m && m.version) flashManifestVersion = String(m.version).replace(/^v/i, "");
+      renderFlashInfo();
+      renderBoardStatus();
+    }).catch(() => {});
   </script>
 </body>
 </html>

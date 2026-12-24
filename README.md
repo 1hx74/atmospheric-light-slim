@@ -1,64 +1,64 @@
-<u>EN</u> | [RU](README_RU.md)
+<u>RU</u> | [EN](README_EN.md)
 
 # Atmospheric Light Slim
 
-A lighter, smaller, and simpler evolution of [atmospheric-light](https://github.com/1hx74/atmospheric-light): a smart addressable LED garland on **ESP32-C3 SuperMini** moving from Zigbee to **Matter over Wi-Fi** (a working proof of concept for Yandex Alice and other Matter hubs).
+Облегчённое и более компактное развитие проекта [atmospheric-light](https://github.com/1hx74/atmospheric-light): умная адресная гирлянда на **ESP32-C3 SuperMini** с переходом с Zigbee на **Matter over Wi-Fi** (рабочий proof of concept для «Дома с Алисой» и других Matter-хабов).
 
-No encoder or external button — everything runs from the onboard `BOOT` button, inside a two-part snap-fit 3D-printed case.
+Меньше, дешевле и проще в сборке: без энкодера и внешней кнопки, всё управление вынесено на встроенную кнопку `BOOT`, а корпус на защёлках печатается всего из двух деталей.
 
-## Parts
+## Что нужно
 
 - **ESP32-C3 SuperMini**
-- **WS2812B** LED strip (50 LEDs, `GRB`)
-- **470 Ω** resistor (0.25 W)
-- 3 wires and **heat-shrink tubing**
-- **5 V** power supply with **USB-C** cable (2 A)
-- Case: [`case_bottom.stl`](hardware/3d%20case/case_bottom.stl) and [`case_top.stl`](hardware/3d%20case/case_top.stl) ([assembly guide](hardware/3d%20case/description_EN.md))
+- Лента **WS2812B** (50 LED, `GRB`)
+- Резистор **470 Ом** (0,25 Вт)
+- 3 провода и **термоусадка**
+- БП **5 В** с кабелем **USB-C** (2 А)
+- Корпус: [`case_bottom.stl`](hardware/3d%20case/case_bottom.stl) и [`case_top.stl`](hardware/3d%20case/case_top.stl) ([инструкция](hardware/3d%20case/description_RU.md))
 
-## Wiring
+## Схема подключения
 
-![Wiring diagram](hardware/assembly_diagram.png)
+![Схема подключения](hardware/assembly_diagram.png)
 
-- `5V` → strip `+5V`
-- `GND` → strip `GND`
-- `GPIO5` → **470 Ω** resistor → strip `DIN`
+- `5V` → `+5V` ленты
+- `GND` → `GND` ленты
+- `GPIO5` → резистор **470 Ом** → `DIN` ленты
 
-Insulate the resistor and solder joints with heat-shrink tubing, seat the board in `case_bottom.stl`, and snap on `case_top.stl`.
+Резистор и пайки изолировать термоусадкой, плату уложить в `case_bottom.stl` и защёлкнуть `case_top.stl`.
 
-## Flashing
+## Прошивка
 
-### Option 1 — One-click from your browser (recommended)
+### Способ 1 — в один клик из браузера (рекомендуется)
 
-Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in Chrome or Edge, connect ESP32-C3 via USB-C, and click **Install**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required.
+Откройте **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** в Chrome или Edge, подключите ESP32-C3 по USB-C и нажмите **Install**. Запишутся сразу таблица разделов, мини-апдейтер и основная прошивка — Arduino IDE не нужен.
 
-### Option 2 — Arduino IDE
+### Способ 2 — Arduino IDE
 
-Core **esp32 3.3.10**, library **FastLED**. Both `updater/updater.ino` and `firmware/firmware.ino` include the custom `partitions.csv`:
+Ядро **esp32 3.3.10**, библиотека **FastLED**. В папках `updater/` и `firmware/` уже лежит кастомная таблица разделов `partitions.csv`:
 
 - **Board:** `ESP32C3 Dev Module`
 - **Flash Size:** `4MB (32Mb)`
-- **Partition Scheme:** `Custom` (uses sketch-local `partitions.csv`)
+- **Partition Scheme:** `Custom` (подхватывает `partitions.csv` из папки скетча)
 - **USB CDC On Boot:** `Enabled`
-- **Erase All Flash Before Sketch Upload:** `Enabled` on first flash only
+- **Erase All Flash Before Sketch Upload:** `Enabled` только при первой прошивке
 
-*(Flashing only `firmware/firmware.ino` with `Huge APP` still works standalone, without Wi-Fi OTA.)*
+*(Если залить только `firmware/firmware.ino` со схемой `Huge APP`, гирлянда также будет работать, но без OTA по Wi-Fi.)*
 
-## Wi-Fi OTA Updates
+## Обновления по Wi-Fi (OTA)
 
-When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once a day and installs new releases only while the strip is **OFF** (keeping Matter pairing, Wi-Fi, and settings intact in NVS). You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
+При разметке с мини-апдейтером (`ota_0` + `ota_1`) гирлянда раз в сутки сама проверяет GitHub Releases и обновляется только когда лента **выключена** (привязка к Алисе, Wi-Fi и настройки в NVS сохраняются). Запустить обновление вручную в любой момент можно **6× кликом** по `BOOT`. Если неудачный релиз не смог нормально загрузиться, мини-апдейтер сам переустанавливает предыдущую рабочую версию и пропускает битую, пока не выйдет исправленный релиз.
 
-## Matter Pairing
+## Подключение к Matter
 
-When powered on without a hub, the onboard blue LED (`GPIO8`) lights up and the pairing window stays open for **3 minutes**. Manual pairing code: **`3497-011-2332`**. If no hub connects within 3 minutes, Wi-Fi/BLE turn off and the garland runs standalone.
+При старте без хаба горит синий LED (`GPIO8`) — открыто окно сопряжения на **3 минуты**. Код ручного добавления: **`3497-011-2332`**. Если хаб не найден за 3 минуты, Wi-Fi/BLE отключаются и гирлянда работает автономно.
 
-## Controls
+## Управление
 
-**Onboard `BOOT` button (`GPIO9`):**
-- **1× click** — power on / off
-- **2× click** — next effect
-- **3× click** — previous effect
-- **2 s hold** — toggle favorite
-- **5× click** — reset hub pairing and start a new 3-minute search
-- **6× click** — check and install Wi-Fi OTA update
+**Кнопка `BOOT` (`GPIO9`):**
+- **1× клик** — вкл / выкл
+- **2× клик** — следующий эффект
+- **3× клик** — предыдущий эффект
+- **Удержание 2 с** — избранное
+- **5× клик** — сброс хаба и новый поиск (3 мин)
+- **6× клик** — проверка и установка обновления по Wi-Fi (OTA)
 
-**Matter / Yandex Alice:** power, brightness (1–100% mapped to 15–100% on the strip), 4 color-temperature modes (Favorites, Demo, New Year, Halloween), and 18 color slots. Power state, brightness, mode, and effect persist across power loss.
+**«Дом с Алисой»:** вкл/выкл, яркость (1–100% мапятся в 15–100% на ленте), 4 режима через цветовую температуру (Избранное, Демо, Новый год, Хеллоуин) и 18 цветовых слотов. Состояние, яркость и режим сохраняются при пропадании питания.

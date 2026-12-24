@@ -1,4 +1,4 @@
-[EN](description_EN.md) | <u>RU</u>
+<u>RU</u> | [EN](description_EN.md)
 
 # Корпус (ESP32-C3 SuperMini)
 
