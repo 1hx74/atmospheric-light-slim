@@ -550,6 +550,7 @@
       background: var(--paper);
       border: 1px solid var(--bevel-mid);
       padding: 0 4px;
+      white-space: nowrap;
     }
 
     /* Classic status bar */
@@ -2169,7 +2170,7 @@
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");
           }
-          markBoardResponding("", rebooted ? null : rememberedPort);
+          markBoardResponding(null, rebooted ? null : rememberedPort);
           if (rebooted) rememberedPort = null;
           setCfgStatus(
             "ok",
@@ -2277,7 +2278,7 @@
           const mat = res.match[1];
           const qr = res.match[2];
           setMatterCode(mat, qr);
-          markBoardResponding("", null);
+          markBoardResponding(null, null);
           rememberedPort = null; // board reboots after MAT_NEW
           setMatterStatus(
             "ok",
@@ -2384,11 +2385,13 @@
       return 0;
     }
 
+    let boardVerChecked = false;
+
     function computeBoardState() {
       if (boardState === "idle" || boardState === "nofw") return boardState;
       const cur = String(boardRespondingVer || "").replace(/^v/i, "");
       const latest = String(flashManifestVersion || "").replace(/^v/i, "");
-      if (latest) {
+      if (latest && boardVerChecked) {
         if (!cur || compareSemver(cur, latest) < 0) return "outdated";
       }
       return "ok";
@@ -2452,7 +2455,10 @@
     function markBoardResponding(ver, port) {
       boardResponding = true;
       boardState = "ok";
-      boardRespondingVer = ver ? String(ver).replace(/^v/i, "") : "";
+      if (ver !== null && ver !== undefined) {
+        boardVerChecked = true;
+        boardRespondingVer = ver ? String(ver).replace(/^v/i, "") : "";
+      }
       if (port) boardRespondingPort = port;
       renderBoardStatus();
     }
@@ -2460,6 +2466,7 @@
     function markBoardNoFirmware(port) {
       boardResponding = false;
       boardState = "nofw";
+      boardVerChecked = false;
       boardRespondingVer = "";
       if (port) boardRespondingPort = port;
       renderBoardStatus();
@@ -2468,6 +2475,7 @@
     function markBoardIdle() {
       boardResponding = false;
       boardState = "idle";
+      boardVerChecked = false;
       boardRespondingVer = "";
       boardRespondingPort = null;
       renderBoardStatus();

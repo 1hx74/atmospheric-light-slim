@@ -54,6 +54,7 @@ public:
 
     // Подключено ли устройство хотя бы к одной фабрике Matter
     bool isCommissioned() const;
+    void setWifiLowLatency(bool on);
 
     // Код ручного сопряжения (XXXX-XXX-XXXX) и строка QR/штрихкода (MT:...)
     const char* manualPairingCode() const;

@@ -426,9 +426,21 @@ public:
 
 static GarlandMatterLight mtLight;
 
+static bool wifiLowLatency = true;
+static int8_t wifiPsApplied = -1;
+
+static void applyWifiPowerSave(bool force = false) {
+    if (standalone) return;
+    int8_t want = wifiLowLatency ? 0 : 1;
+    if (!force && wifiPsApplied == want) return;
+    if (esp_wifi_set_ps(wifiLowLatency ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) {
+        wifiPsApplied = want;
+    }
+}
+
 static void tuneWifi() {
     if (standalone) return;
-    WiFi.setSleep(false);
+    applyWifiPowerSave(true);
 #ifdef MT_WIFI_MAX_TX_QDBM
     esp_wifi_set_max_tx_power(MT_WIFI_MAX_TX_QDBM);
 #endif
@@ -815,6 +827,12 @@ void MatterInput::decommission() {
 
 bool MatterInput::isCommissioned() const {
     return started && !standalone && Matter.isDeviceCommissioned();
+}
+
+void MatterInput::setWifiLowLatency(bool on) {
+    wifiLowLatency = on;
+    if (!started || standalone) return;
+    applyWifiPowerSave(false);
 }
 
 const char* MatterInput::manualPairingCode() const {

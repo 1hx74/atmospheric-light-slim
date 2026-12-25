@@ -9,7 +9,7 @@ No encoder or external button — everything runs from the onboard `BOOT` button
 ## Parts
 
 - **ESP32-C3 SuperMini**
-- **WS2812B** LED strip (50 LEDs, `GRB`)
+- **WS2812B** LED strip (10–300 LEDs, default 50, `GRB`)
 - **470 Ω** resistor (0.25 W)
 - 3 wires and **heat-shrink tubing**
 - **5 V** power supply with **USB-C** cable (2 A)
@@ -29,7 +29,7 @@ Insulate the resistor and solder joints with heat-shrink tubing, seat the board 
 
 ### Option 1 — One-click from your browser (recommended)
 
-Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in Chrome or Edge, connect ESP32-C3 via USB-C, and click **Install**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required.
+Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in desktop Chrome or Edge, connect ESP32-C3 via USB-C, and click **Flash**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required. On the same page you can also set the LED count (10–300), toggle auto-OTA, and read the board's unique Matter pairing code and barcode.
 
 ### Option 2 — Arduino IDE
 
@@ -45,11 +45,13 @@ Core **esp32 3.3.10**, library **FastLED**. Both `updater/updater.ino` and `firm
 
 ## Wi-Fi OTA Updates
 
-When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once a day and installs new releases only while the strip is **OFF** (keeping Matter pairing, Wi-Fi, and settings intact in NVS). You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
+When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once a day (can be toggled off on the web flasher page) and installs new releases only while the strip is **OFF** — keeping Matter pairing, Wi-Fi, unique Matter code, and settings intact in NVS. You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
 
 ## Matter Pairing
 
-When powered on without a hub, the onboard blue LED (`GPIO8`) lights up and the pairing window stays open for **3 minutes**. Manual pairing code: **`3497-011-2332`**. If no hub connects within 3 minutes, Wi-Fi/BLE turn off and the garland runs standalone.
+On first boot each board generates its own **unique Matter pairing code** and stores it in NVS (survives reboots, OTA updates, and 5× hub resets). You can read the pairing code, open a scannable barcode, or generate a new code on the [web flasher](https://1hx74.github.io/atmospheric-light-slim/) page (or in the Serial Monitor on boot).
+
+When powered on without a hub, the onboard blue LED (`GPIO8`) stays solid and the pairing window stays open for **3 minutes**; if no hub connects, Wi-Fi/BLE turn off and the garland runs standalone. When already paired, `GPIO8` blinks after boot until the hub reconnects.
 
 ## Controls
 

@@ -25,7 +25,7 @@
 #define BRIGHT_TAU_MS 250       // сглаживание level
 #define BRIGHT_FLOOR  0.15f     // 1% Алисы = 15% яркости, 100% = 100%
 #define FADE_OUT_MS   200       // быстрое плавное гашение при выключении
-#define SAVE_DELAY_MS 1500      // запись состояния в NVS через 1,5 с после последнего изменения
+#define SAVE_DELAY_MS 3000      // запись состояния в NVS через 3 с после последнего изменения
 
 constexpr uint16_t DEFAULT_LEDS = 50;
 constexpr uint16_t MIN_LEDS     = 10;
@@ -90,7 +90,8 @@ static void computeLedLimits(uint16_t count) {
   uint32_t maxDrawMa = (uint32_t)count * 3UL * LED_CH_MA;
   uint32_t ceilVal = (maxDrawMa > 0) ? (255UL * ledMa / maxDrawMa) : 255UL;
   ceilingBrightness = (uint8_t)min<uint32_t>(255UL, max<uint32_t>(1UL, ceilVal));
-  showDelayMs = ((uint32_t)count * 30UL + 300UL) / 1000UL + 1UL;
+  uint32_t txMs = ((uint32_t)count * 30UL + 300UL) / 1000UL + 2UL;
+  showDelayMs = max<uint32_t>(txMs, 8UL);  // ~120 FPS макс.: не забиваем RMT/Wi-Fi на одном ядре C3
 }
 
 static bool parseUintStrict(const char* s, uint32_t& out) {
@@ -374,6 +375,7 @@ void loop() {
   }
 
   saveState();
+  matter.setWifiLowLatency(fsm.isOn() || fadingOut);
   ota.update(fsm.isOn(), fadingOut);
 
   if (!fsm.isOn()) {
