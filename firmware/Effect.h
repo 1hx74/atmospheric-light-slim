@@ -14,4 +14,6 @@ public:
   virtual ~Effect() {}
   virtual void begin(CRGB* leds, int num_leds) {}      // called when the effect starts
   virtual void update(uint16_t value) = 0;
+  virtual void setPaletteMask(uint16_t mask) { (void)mask; }   // подмножество палитры (Neo); 0 — все цвета
+  virtual void setAuroraColors(const CRGB colors[3], bool enabled) { (void)colors; (void)enabled; }   // свои цвета Aurora: главный, край, ядро
 };

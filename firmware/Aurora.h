@@ -7,6 +7,12 @@ class Aurora : public Effect {
 public:
     ~Aurora() { delete[] nz; }
 
+    // свои цвета (главный, край, ядро) вместо палитры по value
+    void setAuroraColors(const CRGB colors[3], bool enabled) override {
+        customOn = enabled;
+        for (int k = 0; k < 3; k++) custom[k] = colors[k];
+    }
+
     void begin(CRGB* ledsArray, int num_leds) override {
         leds = ledsArray;
         numLeds = num_leds;
@@ -29,7 +35,11 @@ public:
         else pos += (value - pos) * (1.0f - expf(-dt / COLOR_TAU_MS));
 
         CRGB c[3], d[3];   // основная и вторая тройка
-        palette(pos, c, d);
+        if (customOn) {
+            for (int k = 0; k < 3; k++) c[k] = d[k] = custom[k];
+        } else {
+            palette(pos, c, d);
+        }
 
         // время 16 бит: шум периодичен, на переполнении стыка нет
         uint16_t upA = now / 16, upB = now / 20;    // сдвиг слоёв навстречу
@@ -70,6 +80,8 @@ private:
     bool fresh = true;
     float pos = 0;
     uint32_t lastMillis = 0;
+    bool customOn = false;
+    CRGB custom[3];
 
     static constexpr float COLOR_TAU_MS = 300;   // сглаживание крутилки
     static constexpr float NOISE_TAU_MS = 50;    // сглаживание шума

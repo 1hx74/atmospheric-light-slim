@@ -1,9 +1,8 @@
 #include "FSM.h"
 #include "UI.h"
-#include "MatterInput.h"
 
 FSM::FSM(InputState* state, EffectSequence& effectSequence, Effect*& nowEffect,
-         CRGB* leds, uint16_t NUM_LEDS, uint8_t* toShowUI, Favorites& favorites)
+         CRGB* leds, uint16_t NUM_LEDS, uint8_t* toShowUI, PresetStore& presets)
     : fsmState(LOAD),
       state(state),
       effectSequence(effectSequence),
@@ -11,7 +10,7 @@ FSM::FSM(InputState* state, EffectSequence& effectSequence, Effect*& nowEffect,
       leds(leds),
       numLeds(NUM_LEDS),
       toShowUI(toShowUI),
-      favorites(favorites)
+      presets(presets)
 {}
 
 FSMState FSM::getState() const {
@@ -24,6 +23,53 @@ void FSM::setState(FSMState newState) {
 
 bool FSM::isOn() const {
     return powered;
+}
+
+const PresetList& FSM::favList() const { return presets.list(PL_FAV); }
+
+const PresetList& FSM::packList() const {
+    return presets.list(packMode == MT_MODE_NY ? PL_NY : packMode == MT_MODE_HW ? PL_HW : PL_FAV);
+}
+
+const PresetList& FSM::colorList() const {
+    return favList().count ? favList() : presets.list(PL_MAIN);
+}
+
+static void applyAuroraColors(Effect* e, const Preset& p) {
+    CRGB c[3];
+    for (int k = 0; k < 3; k++) c[k] = CRGB((p.colors[k] >> 16) & 0xFF, (p.colors[k] >> 8) & 0xFF, p.colors[k] & 0xFF);
+    e->setAuroraColors(c, presetAuroraCustom(p));
+}
+
+void FSM::apply(const Preset& p) {
+    Effect* e = effectSequence.engine(p.effect);
+    e->setPaletteMask(p.mask);   // до begin(): первый цикл уже с нужной палитрой
+    applyAuroraColors(e, p);
+    if (e != nowEffect) {
+        nowEffect = e;
+        nowEffect->begin(leds, numLeds);
+    }
+    value = constrain(p.value, 0, 1023);
+}
+
+void FSM::showCurrent() {
+    held = false;
+    apply(effectSequence.currentPreset());
+}
+
+void FSM::showPreset(const Preset& p) {
+    heldPreset = p;
+    held = true;
+    apply(p);
+}
+
+Preset FSM::currentPreset() const {
+    if (previewing) {
+        Preset p{previewEffect, previewValue, previewMask};
+        for (int k = 0; k < 3; k++) p.colors[k] = previewColors[k];
+        return p;
+    }
+    return held ? heldPreset : effectSequence.currentPreset();
 }
 
 void FSM::setNumLeds(uint16_t n) {
@@ -40,46 +86,78 @@ void FSM::setPower(bool on) {
 }
 
 // режим от хаба: избранное / демо / подборка / слот цвета; без служебных анимаций (они только у кнопки)
-void FSM::selectMode(uint8_t mode, const PackEntry* p, uint8_t n) {
+void FSM::selectMode(uint8_t mode) {
     if (fsmState == LOAD) return;
     if (mode >= MT_MODE_COLOR0) {
-        int cnt = 0, k, idx = -1;
-        for (int i = 0; i < EFFECT_COUNT; i++) cnt += favorites.has(i);
-        if (!cnt) return;   // избранного нет — слот ничего не выбирает
-        k = (mode - MT_MODE_COLOR0) % cnt;   // слотов больше, чем избранных — по кругу
-        for (int i = 0; i < EFFECT_COUNT && idx < 0; i++) if (favorites.has(i) && k-- == 0) idx = i;
-        if (fsmState == MANUAL && idx == effectSequence.index()) return;
-        if (idx != effectSequence.index()) selectEffect(effectSequence.select(idx));
+        const PresetList& src = colorList();
+        if (!src.count) return;
+        Preset p = src.items[(mode - MT_MODE_COLOR0) % src.count];   // слотов больше, чем пресетов — по кругу
+        if (fsmState == MANUAL && presetSame(currentPreset(), p)) return;
+        enterManualKeeping();
+        // позиция в main — тот же пресет, иначе тот же эффект, иначе как есть
+        const PresetList& main = presets.list(PL_MAIN);
+        int at = -1, sameEff = -1;
+        for (int i = 0; i < main.count; i++) {
+            if (presetSame(main.items[i], p)) { at = i; break; }
+            if (sameEff < 0 && main.items[i].effect == p.effect) sameEff = i;
+        }
+        effectSequence.select(at >= 0 ? at : sameEff >= 0 ? sameEff : effectSequence.index());
+        if (at >= 0) showCurrent();
+        else showPreset(p);
         setState(MANUAL);
     } else if (mode == MT_MODE_DEMO) {
         if (fsmState == DEMO) return;
+        if (effectSequence.currentList() != &presets.list(PL_MAIN) || held) enterManualKeeping();
         demoLastSwitch = millis();
         setState(DEMO);
     } else if (mode == MT_MODE_FAV || mode == MT_MODE_NY || mode == MT_MODE_HW) {
-        if (mode == MT_MODE_FAV) { p = nullptr; n = 0; }
-        if (fsmState == FAVORITE && pack == p) return;   // уже в этой подборке / избранном
-        if (p && !n) return;   // пустая подборка — ничего не меняем
-        pack = p;
+        const PresetList& l = presets.list(mode == MT_MODE_NY ? PL_NY : mode == MT_MODE_HW ? PL_HW : PL_FAV);
+        if (fsmState == FAVORITE && packMode == mode) return;   // уже в этой подборке / избранном
+        if (!l.count) return;   // пустой список — ничего не меняем
         packMode = mode;
-        packLen = n;
-        packAt = 0;
-        if (!selectPackAt(0) && !selectNextFavorite()) return;   // с первого элемента, со своим value
+        effectSequence.setList(&l, 0);
+        showCurrent();          // с первого элемента, со своим value
         demoLastSwitch = millis();
         setState(FAVORITE);
     }
 }
 
+// перейти в MANUAL: плейлист main, текущий вид сохраняется
+void FSM::enterManualKeeping() {
+    Preset p = currentPreset();
+    const PresetList& main = presets.list(PL_MAIN);
+    if (effectSequence.currentList() == &main && !held) return;
+    int at = -1, sameEff = -1;
+    for (int i = 0; i < main.count; i++) {
+        if (presetSame(main.items[i], p)) { at = i; break; }
+        if (sameEff < 0 && main.items[i].effect == p.effect) sameEff = i;
+    }
+    effectSequence.setList(&main, at >= 0 ? at : sameEff >= 0 ? sameEff : 0);
+    if (at >= 0) showCurrent();
+    else showPreset(p);
+}
+
 void FSM::update() {
-    if (!state || !powered) return;
+    if (!state) return;
+
+    if (previewing) {
+        effectSequence.engine(previewEffect)->update(previewValue);
+        return;
+    }
+    if (!powered) return;
 
     if (state->buttonLongPress && fsmState != LOAD) toggleFavorite();   // избранное одинаково во всех режимах
 
     switch (fsmState) {
         case LOAD:
-            selectEffect(effectSequence.current());
+            effectSequence.setList(&presets.list(PL_MAIN), 0);
+            showCurrent();
             toShowUI[static_cast<int>(UIAnimation::LOAD_EFFECT)] += 1;
 
-            if (favorites.has(effectSequence.index()) || selectNextFavorite()) {
+            if (favList().count) {
+                packMode = MT_MODE_FAV;
+                effectSequence.setList(&favList(), 0);
+                showCurrent();
                 demoLastSwitch = millis();
                 setState(FAVORITE);
             } else {
@@ -88,11 +166,14 @@ void FSM::update() {
             break;
 
         case MANUAL:
-            if (state->buttonDoubleClick) {
-                selectEffect(effectSequence.next());
-                localReport = MT_MODE_MANUAL;
-            } else if (state->buttonTripleClick) {
-                selectEffect(effectSequence.prev());
+            if (state->buttonDoubleClick || state->buttonTripleClick) {
+                bool wasHeld = held;
+                held = false;
+                if (!wasHeld) {
+                    if (state->buttonDoubleClick) effectSequence.next();
+                    else effectSequence.prev();
+                }
+                showCurrent();   // после пресета Алисы вне main — сначала сам элемент main
                 localReport = MT_MODE_MANUAL;
             }
             nowEffect->update(value);
@@ -108,7 +189,9 @@ void FSM::update() {
             }
             if (now - demoLastSwitch >= DEMO_INTERVAL) {
                 demoLastSwitch = now;
-                selectEffect(effectSequence.next());   // автоцикл демо хабу не сообщаем: зона CT та же
+                held = false;
+                effectSequence.next();
+                showCurrent();   // автоцикл демо хабу не сообщаем: зона CT та же
             }
             nowEffect->update(value);
             break;
@@ -118,6 +201,7 @@ void FSM::update() {
             unsigned long now = millis();
 
             if (state->buttonDoubleClick || state->buttonTripleClick) {
+                enterManualKeeping();
                 setState(MANUAL);
                 toShowUI[static_cast<int>(UIAnimation::MANUAL_EFFECT)] += 1;
                 localReport = MT_MODE_MANUAL;
@@ -126,8 +210,10 @@ void FSM::update() {
 
             if (now - demoLastSwitch >= DEMO_INTERVAL) {
                 demoLastSwitch = now;
-                if (!selectNextFavorite()) {
-                    selectEffect(effectSequence.next());
+                if (!stepPack(1)) {
+                    enterManualKeeping();
+                    effectSequence.next();
+                    showCurrent();
                 }
             }
 
@@ -137,52 +223,37 @@ void FSM::update() {
     }
 }
 
-void FSM::selectEffect(Effect* e, int v) {
-    nowEffect = e;
-    nowEffect->begin(leds, numLeds);
-
-    int idx = effectSequence.index();
-    // подборка задаёт своё value; иначе избранное или 512
-    value = v >= 0 ? constrain(v, 0, 1023) : favorites.has(idx) ? favorites.get(idx) : EFFECT_DEFAULT_VALUE;
-}
-
 void FSM::toggleFavorite() {
-    int idx = effectSequence.index();
+    Preset p = currentPreset();
 
-    if (favorites.has(idx)) {
-        favorites.remove(idx);
+    if (presets.favIndexOf(p) >= 0) {
+        bool viewing = fsmState == FAVORITE && packMode == MT_MODE_FAV;
+        int at = effectSequence.index();
+        int removed = presets.favIndexOf(p);
+        presets.removeFav(p);
         toShowUI[static_cast<int>(UIAnimation::FAV_REMOVE_EFFECT)] += 1;
-    } else {
-        favorites.set(idx, value);
+        if (viewing) {
+            if (!favList().count) {
+                enterManualKeeping();
+                setState(MANUAL);
+            } else {
+                effectSequence.select(removed < at ? at - 1 : at);
+                showCurrent();
+            }
+        }
+    } else if (presets.addFav(p)) {
         toShowUI[static_cast<int>(UIAnimation::FAV_ADD_EFFECT)] += 1;
     }
 }
 
-bool FSM::selectPackAt(uint8_t i) {
-    if (!pack || i >= packLen) return false;
-    int idx = pack[i].idx;
-    if (idx < 0 || idx >= EFFECT_COUNT) return false;
-    packAt = i;
-    selectEffect(effectSequence.select(idx), pack[i].value);   // всегда value из подборки
+bool FSM::stepPack(int dir) {
+    const PresetList& l = packList();
+    if (!l.count) return false;
+    if (effectSequence.currentList() != &l) effectSequence.setList(&l, 0);
+    if (dir > 0) effectSequence.next();
+    else effectSequence.prev();
+    showCurrent();
     return true;
-}
-
-bool FSM::selectNextFavorite() {
-    int before = effectSequence.index();
-    if (pack) {
-        for (uint8_t i = 1; i <= packLen; i++)
-            if (selectPackAt((packAt + i) % packLen)) return true;
-        return false;
-    }
-    for (int i = 0; i < EFFECT_COUNT; i++) {
-        Effect* e = effectSequence.next();
-        int idx = effectSequence.index();
-        if (favorites.has(idx)) {
-            if (idx != before) selectEffect(e);
-            return true;
-        }
-    }
-    return false;
 }
 
 uint8_t FSM::takeLocalReport() {
@@ -190,7 +261,6 @@ uint8_t FSM::takeLocalReport() {
     localReport = MT_MODE_NONE;
     return m;
 }
-
 
 uint8_t FSM::mode() const {
     switch (fsmState) {
@@ -201,18 +271,88 @@ uint8_t FSM::mode() const {
     }
 }
 
-void FSM::restore(uint8_t m, int idx, const PackEntry* p, uint8_t n) {
-    if (fsmState != LOAD || idx < 0 || idx >= EFFECT_COUNT) return;
-    selectEffect(effectSequence.select(idx));
+uint8_t FSM::colorSlot() const {
+    const PresetList& src = colorList();
+    Preset p = held ? heldPreset : effectSequence.currentPreset();
+    for (int i = 0; i < src.count; i++)
+        if (presetSame(src.items[i], p)) return MT_MODE_COLOR0 + i;
+    // тот же эффект с другим value — первый подходящий
+    for (int i = 0; i < src.count; i++)
+        if (src.items[i].effect == p.effect) return MT_MODE_COLOR0 + i;
+    return MT_MODE_NONE;
+}
+
+void FSM::restore(uint8_t m, int idx, bool idxIsEffect) {
+    if (fsmState != LOAD || idx < 0) return;
+    const PresetList& main = presets.list(PL_MAIN);
+    auto findEffect = [](const PresetList& l, int eff) {
+        for (int i = 0; i < l.count; i++) if (l.items[i].effect == eff) return i;
+        return 0;
+    };
+    int at = idxIsEffect ? findEffect(main, idx) : idx;
+    effectSequence.setList(&main, at);
+    showCurrent();
     demoLastSwitch = millis();
     if (m == MT_MODE_DEMO) setState(DEMO);
-    else if (m == MT_MODE_FAV && favorites.has(idx)) setState(FAVORITE);
     else setState(MANUAL);
-    if ((m == MT_MODE_NY || m == MT_MODE_HW) && p && n) {
-        pack = p; packLen = n; packMode = m; packAt = 0;
-        for (uint8_t i = 0; i < n; i++) if (p[i].idx == idx) { packAt = i; break; }
-        selectPackAt(packAt);   // тот же элемент подборки со своим value
+
+    if (m == MT_MODE_FAV || m == MT_MODE_NY || m == MT_MODE_HW) {
+        const PresetList& l = presets.list(m == MT_MODE_NY ? PL_NY : m == MT_MODE_HW ? PL_HW : PL_FAV);
+        if (!l.count) return;
+        packMode = m;
+        effectSequence.setList(&l, idxIsEffect ? findEffect(l, idx) : idx);
+        showCurrent();
         setState(FAVORITE);
     }
     if (powered) toShowUI[static_cast<int>(UIAnimation::LOAD_EFFECT)] += 1;
+}
+
+void FSM::listsChanged() {
+    if (fsmState == LOAD || previewing) return;   // после предпросмотра stopPreview() сам покажет текущий пресет
+    if (fsmState == FAVORITE) {
+        const PresetList& l = packList();
+        if (!l.count) {
+            enterManualKeeping();
+            setState(MANUAL);
+        } else {
+            effectSequence.setList(&l, effectSequence.index());
+            showCurrent();
+        }
+        return;
+    }
+    const PresetList& main = presets.list(PL_MAIN);
+    effectSequence.setList(&main, effectSequence.currentList() == &main ? effectSequence.index() : 0);
+    if (held) apply(heldPreset);
+    else showCurrent();
+}
+
+void FSM::startPreview(uint8_t effectId, uint16_t v, uint16_t mask, const uint32_t* colors) {
+    if (effectId >= EFF_COUNT) return;
+    Effect* e = effectSequence.engine(effectId);
+    Preset p{effectId, (uint16_t)constrain(v, 0, 1023), mask};
+    if (colors) for (int k = 0; k < 3; k++) p.colors[k] = colors[k];
+    // перезапуск только при смене эффекта или палитры; движение ползунка value — плавно
+    if (!previewing || previewEffect != effectId || previewMask != mask || nowEffect != e) {
+        e->setPaletteMask(mask);
+        applyAuroraColors(e, p);
+        e->begin(leds, numLeds);
+        nowEffect = e;
+    }
+    previewing = true;
+    previewEffect = effectId;
+    previewValue = constrain(v, 0, 1023);
+    previewMask = mask;
+    for (int k = 0; k < 3; k++) previewColors[k] = p.colors[k];
+    applyAuroraColors(e, p);   // смена своих цветов Aurora — сразу, без перезапуска
+}
+
+void FSM::stopPreview() {
+    if (!previewing) return;
+    previewing = false;
+    previewEffect = 0xFF;
+    nowEffect = nullptr;
+    if (fsmState == LOAD) return;
+    effectSequence.select(effectSequence.index());   // список мог стать короче
+    Preset p = held ? heldPreset : effectSequence.currentPreset();
+    apply(p);   // nowEffect == nullptr — эффект стартует заново
 }

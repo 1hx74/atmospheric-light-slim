@@ -3,6 +3,8 @@
 #include <FastLED.h>
 #include "Input.h"
 #include "EffectSequence.h"
+#include "Presets.h"
+#include "Neo.h"
 #include "FSM.h"
 #include "UI.h"
 #include "MatterInput.h"
@@ -38,30 +40,14 @@ uint16_t numLeds = DEFAULT_LEDS;
 InputState nowState;
 Input input(&nowState, P_BUTTON);
 
-// индексы: 0 Firefly, 1 Bulbs, 2 Wave, 3 Vintage, 4 Neo, 5 Aurora
-// подборка: {эффект, value крутилки} — своё значение, не из избранного
-const PackEntry newYearPack[] = {
-    {3, 512},   // Vintage — ретро-гирлянда (value не влияет)
-    {1, 323},   // Bulbs — красный/оранжевый, ~700 мс
-    {5, 870},   // Aurora — золото
-    {5, 512},   // Aurora — медь
-    {2, 128},   // Wave — тёплый оранжевый
-};
-const PackEntry halloweenPack[] = {
-    {5, 1023},  // Aurora — лава
-    {2, 771},   // Wave — фиолетовый
-    {5,  395},  // Aurora — слива
-    {1, 753},   // Bulbs — красный/оранжевый, ~1500 мс
-    {2, 128},   // Wave — оранжевый
-};
+PresetStore presets;
 
 EffectSequence effectSequence;
 Effect* nowEffect = nullptr;
 
-Favorites favorites;
 uint8_t toShowUI[5];
 
-FSM fsm(&nowState, effectSequence, nowEffect, leds, DEFAULT_LEDS, toShowUI, favorites);
+FSM fsm(&nowState, effectSequence, nowEffect, leds, DEFAULT_LEDS, toShowUI, presets);
 
 UI ui(leds, DEFAULT_LEDS, toShowUI);
 
@@ -75,8 +61,9 @@ uint8_t ceilingBrightness = 255;
 uint32_t showDelayMs = 3;
 
 // состояние, переживающее пропадание питания (NVS "garland", отдельно от Matter и избранного)
+// ver 1: idx — индекс эффекта; ver 2: idx — позиция в текущем плейлисте
 struct Saved { uint8_t ver, on, level, mode, idx; };
-constexpr uint8_t SAVED_VER = 1;
+constexpr uint8_t SAVED_VER = 2;
 Saved saved;
 Preferences statePrefs;
 
@@ -92,6 +79,246 @@ static void computeLedLimits(uint16_t count) {
   ceilingBrightness = (uint8_t)min<uint32_t>(255UL, max<uint32_t>(1UL, ceilVal));
   uint32_t txMs = ((uint32_t)count * 30UL + 300UL) / 1000UL + 2UL;
   showDelayMs = max<uint32_t>(txMs, 8UL);  // ~120 FPS макс.: не забиваем RMT/Wi-Fi на одном ядре C3
+}
+
+void applyPower(bool on, bool fade);
+
+// ---- предпросмотр эффекта с компьютера (CFG PREVIEW), без записи в NVS ----
+static bool previewWasOff = false;   // лента была выключена до предпросмотра
+
+static void beginPreview(uint8_t effect, uint16_t value, uint16_t mask, const uint32_t* colors = nullptr) {
+  if (!fsm.isPreviewing()) {
+    previewWasOff = !fsm.isOn();
+    if (previewWasOff) applyPower(true, true);
+  }
+  fsm.startPreview(effect, value, mask, colors);
+}
+
+// byButton: выход кнопкой — если лента была выключена, оставить её включённой в прежнем режиме
+static void endPreview() {
+  if (!fsm.isPreviewing()) return;
+  fsm.stopPreview();
+  if (previewWasOff) {
+    previewWasOff = false;
+    applyPower(false, true);   // лента была выключена — снова гасим
+  }
+}
+
+static void printPresetList(const char* name, PresetListId id) {
+  const PresetList& l = presets.list(id);
+  Serial.printf("CFG PRESETS %s=", name);
+  for (uint8_t i = 0; i < l.count; i++) {
+    Serial.printf("%s%u:%u", i ? "," : "", (unsigned)l.items[i].effect, (unsigned)l.items[i].value);
+    if (l.items[i].mask) Serial.printf(":%X", (unsigned)l.items[i].mask);   // маска палитры — только если задана
+    if (presetAuroraCustom(l.items[i]))   // свои цвета Aurora: 5:512:1:RRGGBB-RRGGBB-RRGGBB
+      Serial.printf(":%06lX-%06lX-%06lX", (unsigned long)l.items[i].colors[0], (unsigned long)l.items[i].colors[1], (unsigned long)l.items[i].colors[2]);
+  }
+  Serial.println();
+}
+
+static void printPresetLists() {
+  printPresetList("MAIN", PL_MAIN);
+  printPresetList("NY", PL_NY);
+  printPresetList("HW", PL_HW);
+  printPresetList("FAV", PL_FAV);   // может быть пустым
+  printNeoPairs();
+  Serial.println("CFG PRESETS OK");
+}
+
+// CFG PRESETS NEOPAIRS=RRGGBB-RRGGBB,... (пусто после =, если своих пар нет)
+static void printNeoPairs() {
+  Serial.print("CFG PRESETS NEOPAIRS=");
+  for (uint8_t i = 0; i < presets.neoPairCount(); i++) {
+    const NeoPair& p = presets.neoPairs()[i];
+    Serial.printf("%s%06lX-%06lX", i ? "," : "", (unsigned long)(p.c1 & 0xFFFFFF), (unsigned long)(p.c2 & 0xFFFFFF));
+  }
+  Serial.println();
+}
+
+static void applySavedNeoPairs() {
+  Neo::setCustomPairs(presets.neoPairs(), presets.neoPairCount());
+}
+
+// ровно 6 hex-цифр RRGGBB
+static bool parseRgb6(const char* s, uint32_t& out) {
+  if (!s || strlen(s) != 6) return false;
+  for (uint8_t i = 0; i < 6; i++) if (!isxdigit((unsigned char)s[i])) return false;
+  return parseHexStrict(s, out);
+}
+
+// "RRGGBB-RRGGBB,..." -> 0..MAX_CUSTOM_NEO_PAIRS пар; пусто/NULL — 0 пар
+static bool parseNeoPairs(char* s, NeoPair* out, uint8_t& count) {
+  count = 0;
+  if (!s || !*s) return true;
+  while (true) {
+    char* comma = strchr(s, ',');
+    if (comma) *comma = '\0';
+    char* dash = strchr(s, '-');
+    if (!dash) return false;
+    *dash = '\0';
+    uint32_t c1 = 0, c2 = 0;
+    if (!parseRgb6(s, c1) || !parseRgb6(dash + 1, c2)) return false;
+    if (count >= MAX_CUSTOM_NEO_PAIRS) return false;
+    out[count++] = {c1, c2};
+    if (!comma) break;
+    s = comma + 1;
+    if (!*s) return false;   // висячая запятая
+  }
+  return true;
+}
+
+static bool parseHexStrict(const char* s, uint32_t& out) {
+  if (!s || !*s) return false;
+  char* end = nullptr;
+  unsigned long v = strtoul(s, &end, 16);
+  if (end == s || *end != '\0') return false;
+  out = (uint32_t)v;
+  return true;
+}
+
+// "RRGGBB-RRGGBB-RRGGBB" -> 3 цвета
+static bool parseAuroraColors(char* s, uint32_t* out) {
+  if (!s) return false;
+  for (int k = 0; k < 3; k++) {
+    char* dash = strchr(s, '-');
+    if ((k < 2) != (dash != nullptr)) return false;
+    if (dash) *dash = '\0';
+    if (!parseRgb6(s, out[k])) return false;
+    if (dash) s = dash + 1;
+  }
+  return true;
+}
+
+// "e:v[:hexmask[:RRGGBB-RRGGBB-RRGGBB]],e:v,..." -> список; false при любой ошибке
+static bool parsePresetList(char* s, PresetList& out) {
+  out.count = 0;
+  if (!s || !*s) return false;
+  while (true) {
+    char* comma = strchr(s, ',');
+    if (comma) *comma = '\0';
+    char* colon = strchr(s, ':');
+    if (!colon) return false;
+    *colon = '\0';
+    char* vs = colon + 1;
+    char* maskStr = strchr(vs, ':');
+    if (maskStr) *maskStr++ = '\0';
+    uint32_t e = 0, v = 0, m = 0;
+    if (!parseUintStrict(s, e) || !parseUintStrict(vs, v) || e >= EFF_COUNT || v > 1023) return false;
+    char* colStr = nullptr;
+    if (maskStr) {
+      colStr = strchr(maskStr, ':');
+      if (colStr) *colStr++ = '\0';
+    }
+    if (maskStr && (!parseHexStrict(maskStr, m) || m > 0xFFFF)) return false;
+    if (out.count >= MAX_PRESETS) return false;
+    Preset pr{(uint8_t)e, (uint16_t)v, (uint16_t)m};
+    if (colStr) {   // свои цвета бывают только у Aurora с mask == 1
+      if (!presetAuroraCustom(pr) || !parseAuroraColors(colStr, pr.colors)) return false;
+    } else if (presetAuroraCustom(pr)) return false;
+    out.items[out.count++] = pr;
+    if (!comma) break;
+    s = comma + 1;
+  }
+  return true;
+}
+
+static char* nextToken(char*& p) {
+  while (*p && isspace((unsigned char)*p)) p++;
+  if (!*p) return nullptr;
+  char* tok = p;
+  while (*p && !isspace((unsigned char)*p)) p++;
+  if (*p) *p++ = '\0';
+  return tok;
+}
+
+// args: " GET" | " RESET" | " SET <MAIN|NY|HW|FAV> <e:v[:hexmask],...>"  (FAV без списка — очистить)
+//     | " NEOPAIRS [RRGGBB-RRGGBB,...]"  (без списка — удалить свои пары)
+static void handlePresetsCommand(char* args) {
+  char* p = args;
+  char* sub = nextToken(p);
+  if (sub && strcmp(sub, "GET") == 0 && !nextToken(p)) {
+    printPresetLists();
+    return;
+  }
+  if (sub && strcmp(sub, "RESET") == 0 && !nextToken(p)) {
+    presets.resetDefaults();
+    fsm.listsChanged();
+    printPresetLists();
+    return;
+  }
+  if (sub && strcmp(sub, "NEOPAIRS") == 0) {
+    char* data = nextToken(p);
+    NeoPair tmp[MAX_CUSTOM_NEO_PAIRS];
+    uint8_t n = 0;
+    if (nextToken(p) || !parseNeoPairs(data, tmp, n)) { Serial.println("CFG ERR PRESETS"); return; }
+    if (!presets.setNeoPairs(tmp, n)) { Serial.println("CFG ERR PRESETS"); return; }
+    applySavedNeoPairs();
+    printNeoPairs();
+    Serial.println("CFG PRESETS OK");
+    return;
+  }
+  if (sub && strcmp(sub, "SET") == 0) {
+    char* name = nextToken(p);
+    char* data = nextToken(p);
+    PresetListId id;
+    if (!name || nextToken(p)) { Serial.println("CFG ERR PRESETS"); return; }
+    if (strcmp(name, "MAIN") == 0) id = PL_MAIN;
+    else if (strcmp(name, "NY") == 0) id = PL_NY;
+    else if (strcmp(name, "HW") == 0) id = PL_HW;
+    else if (strcmp(name, "FAV") == 0) id = PL_FAV;
+    else { Serial.println("CFG ERR PRESETS"); return; }
+    PresetList tmp;
+    tmp.count = 0;
+    if (data) {
+      if (!parsePresetList(data, tmp)) { Serial.println("CFG ERR PRESETS"); return; }
+    }
+    if (!tmp.count && id != PL_FAV) { Serial.println("CFG ERR PRESETS"); return; }   // пустым может быть только избранное
+    presets.list(id) = tmp;
+    presets.save(id);
+    fsm.listsChanged();
+    Serial.println("CFG PRESETS OK");
+    return;
+  }
+  Serial.println("CFG ERR PRESETS");
+}
+
+// args: " OFF" | " <effect> <value> [hexmask [RRGGBB-RRGGBB-RRGGBB]]" | " NEOPAIRS [RRGGBB-RRGGBB,...]"
+static void handlePreviewCommand(char* args) {
+  char* p = args;
+  char* a = nextToken(p);
+  if (a && strcmp(a, "OFF") == 0 && !nextToken(p)) {
+    endPreview();
+    applySavedNeoPairs();   // несохранённые свои пары предпросмотра забываем
+    Serial.println("CFG PREVIEW OFF");
+    return;
+  }
+  if (a && strcmp(a, "NEOPAIRS") == 0) {
+    char* data = nextToken(p);
+    NeoPair tmp[MAX_CUSTOM_NEO_PAIRS];
+    uint8_t n = 0;
+    if (nextToken(p) || !parseNeoPairs(data, tmp, n)) { Serial.println("CFG ERR PREVIEW"); return; }
+    Neo::setCustomPairs(tmp, n);   // только в RAM, без записи в NVS
+    Serial.println("CFG PREVIEW OK");
+    return;
+  }
+  char* b = nextToken(p);
+  char* c = nextToken(p);
+  char* d = nextToken(p);
+  uint32_t e = 0, v = 0, m = 0, cols[3] = {0, 0, 0};
+  if (!a || !b || nextToken(p) || !parseUintStrict(a, e) || !parseUintStrict(b, v) || e >= EFF_COUNT || v > 1023
+      || (c && (!parseHexStrict(c, m) || m > 0xFFFF))) {
+    Serial.println("CFG ERR PREVIEW");
+    return;
+  }
+  if (d) {
+    Preset pr{(uint8_t)e, (uint16_t)v, (uint16_t)m};
+    if (!presetAuroraCustom(pr) || !parseAuroraColors(d, cols)) { Serial.println("CFG ERR PREVIEW"); return; }
+  } else if (e == EFF_AURORA && m == 1) {
+    Serial.println("CFG ERR PREVIEW");
+    return;
+  }
+  beginPreview((uint8_t)e, (uint16_t)v, (uint16_t)m, d ? cols : nullptr);
+  Serial.println("CFG PREVIEW OK");
 }
 
 static bool parseUintStrict(const char* s, uint32_t& out) {
@@ -136,6 +363,16 @@ static void handleSerialConfigLine(char* line) {
     delay(150);
     FastLED.clear(true);
     matter.rebootForNewPairingCode();
+    return;
+  }
+
+  if (strncmp(line, "CFG PRESETS", 11) == 0 && (line[11] == '\0' || line[11] == ' ')) {
+    handlePresetsCommand(line + 11);
+    return;
+  }
+
+  if (strncmp(line, "CFG PREVIEW", 11) == 0 && (line[11] == '\0' || line[11] == ' ')) {
+    handlePreviewCommand(line + 11);
     return;
   }
 
@@ -205,7 +442,7 @@ static void handleSerialConfigLine(char* line) {
 }
 
 static void pollSerialConfig() {
-  static char buf[64];
+  static char buf[512];   // CFG PRESETS SET — до 24 пресетов
   static size_t len = 0;
   static bool overflow = false;
 
@@ -252,15 +489,9 @@ void applyPower(bool on, bool fade = true) {
   }
 }
 
-// слот цвета ряда 0 (макс. насыщенность) для эффекта из избранного; иначе нечего сообщать
-static uint8_t colorSlot(int idx) {
-  int k = 0;
-  for (int i = 0; i < EFFECT_COUNT; i++) {
-    if (!favorites.has(i)) continue;
-    if (i == idx) return MT_MODE_COLOR0 + k;
-    k++;
-  }
-  return MT_MODE_NONE;
+// слот цвета ряда 0 (макс. насыщенность) для текущего пресета
+static uint8_t colorSlot() {
+  return fsm.colorSlot();
 }
 
 void setup() {
@@ -268,7 +499,8 @@ void setup() {
   Serial.setTxTimeoutMs(0);   // не блокировать loop() при USB без Serial Monitor
   ota.begin();
   input.begin();
-  favorites.begin();
+  presets.load();
+  applySavedNeoPairs();
 
   statePrefs.begin("garland", false);
   uint16_t storedLeds = statePrefs.getUShort("nleds", DEFAULT_LEDS);
@@ -285,19 +517,19 @@ void setup() {
   FastLED.setBrightness(gBrightness);
 
   // последнее состояние: выключенная остаётся выключенной, без анимаций
-  bool ok = statePrefs.getBytes("s", &saved, sizeof(saved)) == sizeof(saved) && saved.ver == SAVED_VER
-         && saved.idx < EFFECT_COUNT && saved.level >= MT_LEVEL_MIN && saved.level <= MT_LEVEL_MAX;
+  bool ok = statePrefs.getBytes("s", &saved, sizeof(saved)) == sizeof(saved)
+         && (saved.ver == SAVED_VER || saved.ver == 1)
+         && saved.idx < (saved.ver == 1 ? EFF_COUNT : MAX_PRESETS)
+         && saved.level >= MT_LEVEL_MIN && saved.level <= MT_LEVEL_MAX;
   if (!ok) saved = {SAVED_VER, 1, MT_LEVEL_MAX, MT_MODE_NONE, 0};
   targetLevel = saved.level;
   if (!saved.on) applyPower(false, false);
   if (saved.mode != MT_MODE_NONE) {
-    bool ny = saved.mode == MT_MODE_NY;
-    fsm.restore(saved.mode, saved.idx, ny ? newYearPack : halloweenPack,
-                ny ? sizeof(newYearPack)/sizeof(newYearPack[0]) : sizeof(halloweenPack)/sizeof(halloweenPack[0]));
+    fsm.restore(saved.mode, saved.idx, saved.ver == 1);
   }
 
   matter.begin(saved.on, saved.level);   // не блокирует: стек в своей задаче
-  uint8_t m = saved.mode == MT_MODE_MANUAL ? colorSlot(saved.idx) : saved.mode;
+  uint8_t m = saved.mode == MT_MODE_MANUAL ? colorSlot() : saved.mode;
   if (m != MT_MODE_NONE) matter.reportLocalMode(m);   // Алиса видит восстановленный режим
 }
 
@@ -305,7 +537,8 @@ void setup() {
 void saveState() {
   static Saved last;
   static uint32_t changedAt = 0;
-  Saved s = {SAVED_VER, fsm.isOn(), targetLevel, fsm.mode(), (uint8_t)effectSequence.index()};
+  Saved s = {SAVED_VER, fsm.isOn(), targetLevel, fsm.mode(), (uint8_t)fsm.index()};
+  if (fsm.isPreviewing()) return;   // предпросмотр не меняет сохранённое состояние
   if (s.mode == MT_MODE_NONE || !memcmp(&s, &saved, sizeof(s))) return;   // ещё LOAD / без изменений
   if (memcmp(&s, &last, sizeof(s))) { last = s; changedAt = millis(); return; }
   if (millis() - changedAt < SAVE_DELAY_MS) return;
@@ -344,13 +577,14 @@ void loop() {
 
   MatterState ms;
   if (matter.take(ms)) {
-    if (ms.onPending) applyPower(ms.on);
+    if (ms.onPending) {
+      endPreview();
+      applyPower(ms.on);
+    }
     if (ms.lightPending) targetLevel = ms.level;
     if (ms.modePending) {
-      const PackEntry* p = ms.mode == MT_MODE_NY ? newYearPack : ms.mode == MT_MODE_HW ? halloweenPack : nullptr;
-      uint8_t n = ms.mode == MT_MODE_NY ? sizeof(newYearPack)/sizeof(newYearPack[0])
-                : ms.mode == MT_MODE_HW ? sizeof(halloweenPack)/sizeof(halloweenPack[0]) : 0;
-      fsm.selectMode(ms.mode, p, n);
+      endPreview();
+      fsm.selectMode(ms.mode);
     }
   }
 
@@ -367,6 +601,14 @@ void loop() {
   gBrightness = bright + 0.5f;
 
   // одиночное нажатие: тоггл вкл/выкл в любом режиме (с отчётом в Matter)
+  // любая кнопка во время предпросмотра завершает его и возвращает прежний режим
+  if (fsm.isPreviewing() && (nowState.buttonClick || nowState.buttonDoubleClick || nowState.buttonTripleClick
+                             || nowState.buttonLongPress || nowState.buttonFiveClick || nowState.buttonSixClick)) {
+    bool service = nowState.buttonFiveClick || nowState.buttonSixClick;
+    endPreview();
+    if (!service) nowState = {};
+  }
+
   if (nowState.buttonClick) {
     bool nextOn = !fsm.isOn();
     nowState = {};          // клик только переключает питание
@@ -400,7 +642,7 @@ void loop() {
 
   fsm.update();
   uint8_t lm = fsm.takeLocalReport();
-  if (lm == MT_MODE_MANUAL) lm = colorSlot(effectSequence.index());
+  if (lm == MT_MODE_MANUAL) lm = colorSlot();
   if (lm != MT_MODE_NONE) matter.reportLocalMode(lm);
 
   static uint8_t phase = 0;

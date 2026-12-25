@@ -1,11 +1,31 @@
 #pragma once
 #include "Effect.h"
+#include "Presets.h"
 #include <FastLED.h>
 
 // Neo: лента заливается первым цветом, потом вторым,
 // затем гаснет по одному. Каждый цикл — случайная пара.
 class Neo : public Effect {
 public:
+    // Свои пары цветов (индексы PAIRS_COUNT .. PAIRS_COUNT + count - 1), общие для всех Neo
+    static void setCustomPairs(const NeoPair* pairs, uint8_t count) {
+        if (count > MAX_CUSTOM_NEO_PAIRS) count = MAX_CUSTOM_NEO_PAIRS;
+        bool changed = count != customCount;
+        for (uint8_t i = 0; i < count; i++) {
+            if (customPairs[i].c1 != pairs[i].c1 || customPairs[i].c2 != pairs[i].c2) changed = true;
+            customPairs[i] = pairs[i];
+        }
+        customCount = count;
+        if (changed) customRev++;   // колода пар пересоберётся при следующем цикле
+    }
+    static uint8_t customPairCount() { return customCount; }
+
+    // mask: бит i разрешает пару i (0..9 встроенные, 10..15 свои); 0 — все пары
+    void setPaletteMask(uint16_t m) override {
+        if (m != paletteMask) bagDirty = true;
+        paletteMask = m;
+    }
+
     void begin(CRGB* ledsArray, int num_leds) override {
         leds = ledsArray;
         numLeds = num_leds;
@@ -14,6 +34,7 @@ public:
         keepLit = num_leds * KEEP_LIT_PERCENT / 100;
         if (keepLit < 1) keepLit = 1;   // минимум 1
         fill_solid(leds, numLeds, CRGB::Black);
+        bagDirty = true;   // новый запуск — новая колода
         startCycle();
         lastStep = millis();
     }
@@ -79,16 +100,62 @@ private:
     CRGB secondColor;
     CRGB lastColor = CRGB::Black;   // цвет остатков
     unsigned long lastStep = 0;
+    uint16_t paletteMask = 0;
+    static inline NeoPair customPairs[MAX_CUSTOM_NEO_PAIRS] = {};
+    static inline uint8_t customCount = 0;
+    static inline uint8_t customRev = 0;   // меняется при изменении своих пар
+
+    // «колода»: все разрешённые пары перемешиваются и выдаются по одной,
+    // поэтому каждая пара встречается раз за проход, а подряд одна и та же не повторяется
+    uint8_t bag[PAIRS_COUNT + MAX_CUSTOM_NEO_PAIRS];
+    uint8_t bagLen = 0;
+    uint8_t bagPos = 0;
+    uint8_t lastPair = 255;
+    bool bagDirty = true;
+    uint8_t bagRev = 0;
+
+    static CRGB fromRgb(uint32_t c) { return CRGB((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF); }
 
     // новый цикл: случайная пара и порядок
     void startCycle() {
-        const Pair& p = pairs[random8(PAIRS_COUNT)];
-        if (random8(2)) {
-            firstColor  = p.a;
-            secondColor = p.b;
+        const uint8_t total = PAIRS_COUNT + customCount;   // <= 16
+        const uint16_t allMask = (uint16_t)((1u << total) - 1);
+        // только биты существующих пар; если ни одного нет — все пары
+        uint16_t mask = paletteMask & allMask;
+        if (!mask) mask = allMask;
+        if (bagDirty || bagRev != customRev || bagPos >= bagLen) {
+            bagLen = 0;
+            for (uint8_t i = 0; i < total; i++) if ((mask >> i) & 1) bag[bagLen++] = i;
+            // Fisher–Yates
+            for (uint8_t i = bagLen; i > 1; i--) {
+                uint8_t j = random(i);
+                uint8_t t = bag[i - 1]; bag[i - 1] = bag[j]; bag[j] = t;
+            }
+            // на стыке колод та же пара не должна идти подряд
+            if (bagLen > 1 && bag[0] == lastPair) {
+                uint8_t j = 1 + random(bagLen - 1);
+                uint8_t t = bag[0]; bag[0] = bag[j]; bag[j] = t;
+            }
+            bagPos = 0;
+            bagDirty = false;
+            bagRev = customRev;
+        }
+        uint8_t pick = bag[bagPos++];
+        lastPair = pick;
+        CRGB a, b;
+        if (pick < PAIRS_COUNT) {
+            a = pairs[pick].a;
+            b = pairs[pick].b;
         } else {
-            firstColor  = p.b;
-            secondColor = p.a;
+            a = fromRgb(customPairs[pick - PAIRS_COUNT].c1);
+            b = fromRgb(customPairs[pick - PAIRS_COUNT].c2);
+        }
+        if (random8(2)) {
+            firstColor  = a;
+            secondColor = b;
+        } else {
+            firstColor  = b;
+            secondColor = a;
         }
         // первый цвет не должен совпасть с остатками
         if (firstColor == lastColor) { CRGB t = firstColor; firstColor = secondColor; secondColor = t; }
