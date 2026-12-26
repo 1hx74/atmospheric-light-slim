@@ -2,7 +2,7 @@
 
 # Atmospheric Light Slim
 
-A lighter, smaller, and simpler evolution of [atmospheric-light](https://github.com/1hx74/atmospheric-light): a smart addressable LED garland on **ESP32-C3 SuperMini** moving from Zigbee to **Matter over Wi-Fi** (a working proof of concept for Yandex Alice and other Matter hubs).
+A lighter, smaller, and simpler evolution of [atmospheric-light](https://github.com/1hx74/atmospheric-light): a smart addressable LED garland on **ESP32-C3 SuperMini** moving from Zigbee to **Matter over Wi-Fi** for Yandex Alice and other Matter hubs.
 
 No encoder or external button — everything runs from the onboard `BOOT` button, inside a two-part snap-fit 3D-printed case.
 
@@ -29,7 +29,7 @@ Insulate the resistor and solder joints with heat-shrink tubing, seat the board 
 
 ### Option 1 — One-click from your browser (recommended)
 
-Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in desktop Chrome or Edge, connect ESP32-C3 via USB-C, and click **Flash**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required. On the same page you can also set the LED count (10–300), toggle auto-OTA, and read the board's unique Matter pairing code and barcode.
+Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in desktop Chrome or Edge, connect ESP32-C3 via USB-C, and click **Flash**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required. On the same page you can also set the LED count (10–300), toggle auto-OTA and color dithering, read the board's unique Matter pairing code and barcode, and open the presets studio to customize playlists, effect colors, and Alice color slots.
 
 ### Option 2 — Arduino IDE
 
