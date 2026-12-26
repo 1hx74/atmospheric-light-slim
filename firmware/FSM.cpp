@@ -33,7 +33,7 @@ const PresetList& FSM::packList() const {
 }
 
 const PresetList& FSM::colorList() const {
-    return favList().count ? favList() : presets.list(PL_MAIN);
+    return favList();   // цвета Алисы — только избранное; пустое избранное — слоты ничего не делают
 }
 
 static void applyAuroraColors(Effect* e, const Preset& p) {

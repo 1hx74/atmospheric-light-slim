@@ -49,13 +49,13 @@ jobs:
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 core 3.3.10 and FastLED
+      - name: Install ESP32 core 4.0.0 and FastLED
         shell: bash
         run: |
           arduino-cli config init --overwrite
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32@3.3.10
+          arduino-cli core install esp32:esp32@4.0.0
           arduino-cli lib install "FastLED@3.10.10"
 
       - name: Compile mini-updater
@@ -74,7 +74,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist/release dist/pages
 
-          CORE_DIR=$(find "$HOME/.arduino15/packages/esp32/hardware/esp32/3.3.10" -maxdepth 0 -type d)
+          CORE_DIR=$(find "$HOME/.arduino15/packages/esp32/hardware/esp32/4.0.0" -maxdepth 0 -type d)
           BOOT_APP0="${CORE_DIR}/tools/partitions/boot_app0.bin"
           ESPTOOL=$(find "$HOME/.arduino15/packages/esp32/tools/esptool_py" -name "esptool" -type f | head -n 1)
 

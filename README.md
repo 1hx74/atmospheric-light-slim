@@ -33,7 +33,7 @@
 
 ### Способ 2 — Arduino IDE
 
-Ядро **esp32 3.3.10**, библиотека **FastLED**. В папках `updater/` и `firmware/` уже лежит кастомная таблица разделов `partitions.csv`:
+Ядро **esp32 4.0.0**, библиотека **FastLED**. В папках `updater/` и `firmware/` уже лежит кастомная таблица разделов `partitions.csv`:
 
 - **Board:** `ESP32C3 Dev Module`
 - **Flash Size:** `4MB (32Mb)`

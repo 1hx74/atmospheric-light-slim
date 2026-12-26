@@ -33,7 +33,7 @@ Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmosphe
 
 ### Option 2 — Arduino IDE
 
-Core **esp32 3.3.10**, library **FastLED**. Both `updater/updater.ino` and `firmware/firmware.ino` include the custom `partitions.csv`:
+Core **esp32 4.0.0**, library **FastLED**. Both `updater/updater.ino` and `firmware/firmware.ino` include the custom `partitions.csv`:
 
 - **Board:** `ESP32C3 Dev Module`
 - **Flash Size:** `4MB (32Mb)`

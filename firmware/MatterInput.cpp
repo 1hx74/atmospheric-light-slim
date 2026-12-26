@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include <Preferences.h>
 #include <esp_wifi.h>
+#include <esp_heap_caps.h>
 #include <esp_mac.h>
 #include <esp_random.h>
 #include <platform/CHIPDeviceConfig.h>
@@ -429,14 +430,35 @@ static GarlandMatterLight mtLight;
 static bool wifiLowLatency = true;
 static int8_t wifiPsApplied = -1;
 
+// WIFI_PS_NONE только после подключения к хабу: пока идёт BLE-сопряжение или CASE-рукопожатие,
+// Wi-Fi + BLE coexistence на ESP32-C3 требует WIFI_PS_MIN_MODEM (иначе паника в задаче wifi)
 static void applyWifiPowerSave(bool force = false) {
     if (standalone) return;
-    int8_t want = wifiLowLatency ? 0 : 1;
+    bool noPs = hubConnected && wifiLowLatency;
+    int8_t want = noPs ? 0 : 1;
     if (!force && wifiPsApplied == want) return;
-    if (esp_wifi_set_ps(wifiLowLatency ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) {
+    if (esp_wifi_set_ps(noPs ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) {
         wifiPsApplied = want;
     }
 }
+
+#ifdef MT_DEBUG
+static void logHeap(const char* tag) {
+    Serial.printf("[MEM] %s: free=%u min=%u maxblk=%u stack=%u\n",
+                  tag, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                  (unsigned)uxTaskGetStackHighWaterMark(NULL));
+}
+
+// Метка сборки: по ней в Serial сразу видно, какое ядро/IDF и драйвер ленты прошиты
+static void logFw() {
+    Serial.printf("[FW] core=%s idf=%s led=spi-gdma built=%s %s\n",
+                  ESP_ARDUINO_VERSION_STR, esp_get_idf_version(), __DATE__, __TIME__);
+}
+#else
+#define logHeap(tag) ((void)0)
+#define logFw() ((void)0)
+#endif
 
 static void tuneWifi() {
     if (standalone) return;
@@ -599,6 +621,7 @@ static void printPairingInfo() {
     Serial.printf("Manual pairing code: %s\r\n", gManualCode);
     Serial.printf("QR payload: %s\r\n", gQrPayload);
     Serial.println("Дом с Алисой -> + -> Устройство умного дома -> Поиск Matter");
+    logFw();
 }
 
 // Безопасный переход в standalone без перезагрузки: закрываем окно сопряжения,
@@ -607,19 +630,19 @@ static void enterStandalone() {
     standalone = true;
     setStatusLed(false);
 
-    esp_matter::lock::status_t st = esp_matter::lock::chip_stack_lock(portMAX_DELAY);
-    chip::CommissioningWindowManager &cw = chip::Server::GetInstance().GetCommissioningWindowManager();
-    if (cw.IsCommissioningWindowOpen()) {
-        cw.CloseCommissioningWindow();
-    }
-#if CONFIG_ENABLE_CHIPOBLE
-    chip::DeviceLayer::ConnectivityMgr().SetBLEAdvertisingEnabled(false);
-#endif
-    chip::DeviceLayer::ConnectivityMgr().SetWiFiStationMode(
-        chip::DeviceLayer::ConnectivityManager::kWiFiStationMode_Disabled
-    );
-    if (st == esp_matter::lock::SUCCESS) {
-        esp_matter::lock::chip_stack_unlock();
+    // esp32 core 4.0.0: chip_stack_lock()/chip_stack_unlock() стали приватными, публичный API — ScopedChipStackLock
+    {
+        esp_matter::lock::ScopedChipStackLock stackLock(portMAX_DELAY);
+        chip::CommissioningWindowManager &cw = chip::Server::GetInstance().GetCommissioningWindowManager();
+        if (cw.IsCommissioningWindowOpen()) {
+            cw.CloseCommissioningWindow();
+        }
+    #if CONFIG_ENABLE_CHIPOBLE
+        chip::DeviceLayer::ConnectivityMgr().SetBLEAdvertisingEnabled(false);
+    #endif
+        chip::DeviceLayer::ConnectivityMgr().SetWiFiStationMode(
+            chip::DeviceLayer::ConnectivityManager::kWiFiStationMode_Disabled
+        );
     }
 
     esp_wifi_stop();
@@ -674,6 +697,8 @@ void MatterInput::begin(bool on, uint8_t level) {
     Matter.onEvent(onMatterEvent);
     Matter.begin();
     tuneWifi();
+    logFw();
+    logHeap("boot");
 
     started = true;
     standalone = false;
@@ -710,8 +735,12 @@ bool MatterInput::take(MatterState& out) {
                 lastHubPollMs = now;
                 ledBlinkStartMs = now;
                 Serial.println(hubConnected ? "[MATTER] Commissioned & hub connected!" : "[MATTER] Commissioned, waiting for hub...");
+                applyWifiPowerSave();
+                logHeap("commissioned");
+                if (hubConnected) logHeap("hub connected");
             } else if (!fabricRemovedPending) {
                 hubConnected = false;
+                applyWifiPowerSave();
                 pairStartMs = now;
                 lastHintMs = now;
                 printPairingInfo();
@@ -727,7 +756,9 @@ bool MatterInput::take(MatterState& out) {
                         Serial.println("[MATTER] Hub disconnected -> waiting for hub...");
                     } else {
                         Serial.println("[MATTER] Hub connected.");
+                        logHeap("hub connected");
                     }
+                    applyWifiPowerSave();
                 }
             }
         } else {

@@ -5,7 +5,7 @@
 #include <Preferences.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
-#include <mbedtls/sha256.h>
+#include <psa/crypto.h>  // ESP-IDF 6.1 (esp32 core 4.0.0): публичный SHA-256 через PSA
 
 struct Manifest {
   String version;
@@ -242,9 +242,9 @@ static bool flashFirmware(const Manifest& m, bool rollback) {
     return false;
   }
 
-  mbedtls_sha256_context sha;
-  mbedtls_sha256_init(&sha);
-  mbedtls_sha256_starts(&sha, 0);
+  psa_crypto_init();
+  psa_hash_operation_t sha = PSA_HASH_OPERATION_INIT;
+  psa_hash_setup(&sha, PSA_ALG_SHA_256);
 
   WiFiClient* stream = http.getStreamPtr();
   static uint8_t buf[4096];
@@ -278,7 +278,7 @@ static bool flashFirmware(const Manifest& m, bool rollback) {
       continue;
     }
     lastDataMs = millis();
-    mbedtls_sha256_update(&sha, buf, (size_t)n);
+    psa_hash_update(&sha, buf, (size_t)n);
     err = esp_ota_write(handle, buf, (size_t)n);
     if (err != ESP_OK) {
       Serial.printf("[OTA] esp_ota_write err=%d\n", (int)err);
@@ -289,8 +289,8 @@ static bool flashFirmware(const Manifest& m, bool rollback) {
   }
 
   uint8_t digest[32];
-  mbedtls_sha256_finish(&sha, digest);
-  mbedtls_sha256_free(&sha);
+  size_t digestLen = 0;
+  psa_hash_finish(&sha, digest, sizeof(digest), &digestLen);
   http.end();
 
   if (!ok || written != m.size) {

@@ -76,7 +76,7 @@ private:
 
     const PresetList& favList() const;
     const PresetList& packList() const;    // список текущего packMode
-    const PresetList& colorList() const;   // избранное, а если пусто — main
+    const PresetList& colorList() const;   // избранное (может быть пустым)
     void showCurrent();                    // эффект и value текущего элемента плейлиста
     void showPreset(const Preset& p);
     void apply(const Preset& p);
