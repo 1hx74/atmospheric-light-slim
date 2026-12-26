@@ -59,6 +59,7 @@ When powered on without a hub, the onboard blue LED (`GPIO8`) stays solid and th
 - **1× click** — power on / off
 - **2× click** — next effect
 - **3× click** — previous effect
+- **4× click** — favorites mode (another 4× click returns to normal mode)
 - **2 s hold** — toggle favorite
 - **5× click** — reset hub pairing and start a new 3-minute search
 - **6× click** — check and install Wi-Fi OTA update

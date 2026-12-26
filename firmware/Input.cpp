@@ -33,6 +33,7 @@ void Input::update() {
     state.buttonClick = false;
     state.buttonDoubleClick = false;
     state.buttonTripleClick = false;
+    state.buttonFourClick = false;
     state.buttonFiveClick = false;
     state.buttonSixClick = false;
     state.buttonLongPress = false;
@@ -50,9 +51,10 @@ void Input::update() {
                 if (clickCount == 1)      state.buttonClick = true;
                 else if (clickCount == 2) state.buttonDoubleClick = true;
                 else if (clickCount == 3) state.buttonTripleClick = true;
+                else if (clickCount == 4) state.buttonFourClick = true;
                 else if (clickCount == 5) state.buttonFiveClick = true;
                 else if (clickCount == 6) state.buttonSixClick = true;
-                // clickCount == 4 и > 6 намеренно игнорируются (четверного действия нет)
+                // clickCount > 6 намеренно игнорируется
                 clickCount = 0;
             }
             break;

@@ -6,6 +6,7 @@ struct InputState {
   bool buttonClick;
   bool buttonDoubleClick;
   bool buttonTripleClick;
+  bool buttonFourClick;
   bool buttonFiveClick;
   bool buttonSixClick;
   bool buttonLongPress;

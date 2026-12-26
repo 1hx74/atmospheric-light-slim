@@ -147,6 +147,7 @@ void FSM::update() {
     if (!powered) return;
 
     if (state->buttonLongPress && fsmState != LOAD) toggleFavorite();   // избранное одинаково во всех режимах
+    if (state->buttonFourClick && fsmState != LOAD) toggleFavMode();    // 4× клик: режим избранного
 
     switch (fsmState) {
         case LOAD:
@@ -221,6 +222,28 @@ void FSM::update() {
             break;
         }
     }
+}
+
+// 4× клик: вне режима избранного — войти в него (с первого элемента, DemoAnim),
+// в режиме избранного — назад в MANUAL на main с сохранением текущего вида (ManualAnim).
+// Пустое избранное — ничего не меняем, как при выборе избранного из Алисы.
+void FSM::toggleFavMode() {
+    if (inFavMode()) {
+        enterManualKeeping();
+        setState(MANUAL);
+        toShowUI[static_cast<int>(UIAnimation::MANUAL_EFFECT)] += 1;
+        localReport = MT_MODE_MANUAL;
+        return;
+    }
+    const PresetList& l = favList();
+    if (!l.count) return;
+    packMode = MT_MODE_FAV;
+    effectSequence.setList(&l, 0);
+    showCurrent();
+    demoLastSwitch = millis();
+    setState(FAVORITE);
+    toShowUI[static_cast<int>(UIAnimation::DEMO_EFFECT)] += 1;
+    localReport = MT_MODE_FAV;
 }
 
 void FSM::toggleFavorite() {

@@ -75,5 +75,7 @@ private:
     void apply(const Preset& p);
     void enterManualKeeping();             // MANUAL на main, сохраняя текущий вид
     void toggleFavorite();
+    void toggleFavMode();                  // 4× клик: режим избранного вкл/выкл
+    bool inFavMode() const { return fsmState == FAVORITE && packMode == MT_MODE_FAV; }
     bool stepPack(int dir);
 };

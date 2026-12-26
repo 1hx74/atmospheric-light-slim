@@ -1,6 +1,6 @@
 #include <Arduino.h>
-#define FL_ESP32_LEGACY_CLOCKLESS_USE_RMT 1   // C6: по умолчанию PARLIO (глючит), берём RMT; на C3 также использует RMT
 #include <FastLED.h>
+#include "platforms/esp/32/drivers/uart/bus_traits.h"  // fl::Bus::UART: специализация BusTraits видна только отсюда
 #include "Input.h"
 #include "EffectSequence.h"
 #include "Presets.h"
@@ -510,7 +510,7 @@ void setup() {
   fsm.setNumLeds(numLeds);
   ui.setNumLeds(numLeds);
 
-  FastLED.addLeds<WS2812, DATA_PIN, GRB>(leds, numLeds);
+  FastLED.addLeds<WS2812, DATA_PIN, GRB, fl::Bus::UART>(leds, numLeds);
   FastLED.setDither(0);
 
   gBrightness = ceilingBrightness;
@@ -603,7 +603,7 @@ void loop() {
   // одиночное нажатие: тоггл вкл/выкл в любом режиме (с отчётом в Matter)
   // любая кнопка во время предпросмотра завершает его и возвращает прежний режим
   if (fsm.isPreviewing() && (nowState.buttonClick || nowState.buttonDoubleClick || nowState.buttonTripleClick
-                             || nowState.buttonLongPress || nowState.buttonFiveClick || nowState.buttonSixClick)) {
+                             || nowState.buttonFourClick || nowState.buttonLongPress || nowState.buttonFiveClick || nowState.buttonSixClick)) {
     bool service = nowState.buttonFiveClick || nowState.buttonSixClick;
     endPreview();
     if (!service) nowState = {};
