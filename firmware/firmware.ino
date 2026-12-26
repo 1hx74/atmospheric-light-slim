@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <FastLED.h>
-#include "platforms/esp/32/drivers/uart/bus_traits.h"  // fl::Bus::UART: специализация BusTraits видна только отсюда
+#include "SpiWs2812.h"  // свой контроллер WS2812B: SPI2 + GDMA
 #include "Input.h"
 #include "EffectSequence.h"
 #include "Presets.h"
@@ -35,6 +35,7 @@ constexpr uint16_t MAX_LEDS     = 300;
 #define DATA_PIN 5              // GPIO5
 
 CRGB leds[MAX_LEDS];
+SpiWs2812Controller ledDriver(DATA_PIN);
 uint16_t numLeds = DEFAULT_LEDS;
 
 InputState nowState;
@@ -510,7 +511,7 @@ void setup() {
   fsm.setNumLeds(numLeds);
   ui.setNumLeds(numLeds);
 
-  FastLED.addLeds<WS2812, DATA_PIN, GRB, fl::Bus::UART>(leds, numLeds);
+  FastLED.addLeds(&ledDriver, leds, numLeds);
   FastLED.setDither(0);
 
   gBrightness = ceilingBrightness;
