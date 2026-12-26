@@ -28,5 +28,4 @@ private:
   uint32_t offSinceMs = 0;
 
   void startUpdater(bool manual);
-  bool checkForUpdate();
 };

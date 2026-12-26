@@ -45,7 +45,7 @@ Core **esp32 4.0.0**, library **FastLED**. Both `updater/updater.ino` and `firmw
 
 ## Wi-Fi OTA Updates
 
-When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once a day (can be toggled off on the web flasher page) and installs new releases only while the strip is **OFF** — keeping Matter pairing, Wi-Fi, unique Matter code, and settings intact in NVS. You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
+When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once every 24 hours through the `ota_0` mini-updater (can be toggled off on the web flasher page). The check and any update run only while the strip is **OFF**, and the onboard blue LED (`GPIO8`) blinks while this happens — keeping Matter pairing, Wi-Fi, unique Matter code, and settings intact in NVS. You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
 
 ## Matter Pairing
 

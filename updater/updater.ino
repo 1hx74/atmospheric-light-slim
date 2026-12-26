@@ -30,6 +30,7 @@ static Preferences prefs;
 static const esp_partition_t* ota1 = nullptr;
 static bool ledState = false;
 static uint32_t lastLedMs = 0;
+static TaskHandle_t ledTaskHandle = nullptr;
 
 static void setLed(bool on) {
   ledState = on;
@@ -42,6 +43,27 @@ static void tickLed(uint32_t periodMs = LED_BLINK_MS) {
     lastLedMs = now;
     setLed(!ledState);
   }
+}
+
+// Keep GPIO8 blinking even while HTTPS/TLS blocks the main task
+static void ledBlinkTask(void*) {
+  for (;;) {
+    tickLed();
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+}
+
+static void startLedBlink() {
+  if (ledTaskHandle) return;
+  xTaskCreate(ledBlinkTask, "led", 2048, nullptr, 1, &ledTaskHandle);
+}
+
+static void stopLedBlink() {
+  if (ledTaskHandle) {
+    vTaskDelete(ledTaskHandle);
+    ledTaskHandle = nullptr;
+  }
+  setLed(false);
 }
 
 // returns true if BOOT (GPIO9) was pressed during the wait
@@ -71,7 +93,7 @@ static void bootOta1() {
   if (!ota1) return;
   prefs.putUChar("req", 0);
   prefs.putUChar("mode", 0);
-  setLed(false);
+  stopLedBlink();
   if (esp_ota_set_boot_partition(ota1) == ESP_OK) {
     delay(50);
     ESP.restart();
@@ -339,7 +361,7 @@ static bool flashFirmware(const Manifest& m, bool rollback) {
   }
 
   Serial.printf("[OTA] flashed %s (%u bytes), rebooting\n", m.version.c_str(), (unsigned)m.size);
-  setLed(false);
+  stopLedBlink();
   delay(50);
   ESP.restart();
   return true;
@@ -373,6 +395,7 @@ void setup() {
 }
 
 void loop() {
+  startLedBlink();
   bool intact = isOta1Intact();
   uint8_t mode = prefs.getUChar("mode", 0); // 0 = auto/recovery, 1 = manual 6x click
   String curVer = prefs.getString("cur_ver", "");

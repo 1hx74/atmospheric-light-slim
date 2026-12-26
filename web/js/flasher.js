@@ -2,7 +2,6 @@
     // ===== Custom retro flashing window powered by esptool-js (replaces esp-web-tools) =====
     const ESPTOOL_JS_URL = "https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/bundle.js";
     const FLASH_MANIFEST_URL = "./manifest.json";
-    const CFG_GET_RE = /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: DITHER=([01]))?(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/;
 
     const flashOpenBtn = document.getElementById("flash-open-btn");
     const boardStatus = document.getElementById("board-status");
