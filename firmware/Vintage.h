@@ -1,5 +1,6 @@
 #pragma once
 #include "Effect.h"
+#include "Brightness.h"
 
 // Vintage: ретро-гирлянда из маленьких ламп.
 // Раз в 0.5–2 с часть ламп загорается, остальные гаснут.
@@ -82,6 +83,19 @@ private:
         CRGB(25, 50, 180),   // приглушённый синий
         CRGB(255, 10, 5)     // красный
     };
+
+    // На низкой яркости мелкие подмесы (B у янтарного, G и B у красного)
+    // плавно гасятся, чтобы цвет не расслаивался; от gBrightness 22 — исходные цвета
+    CRGB effectiveColor(int8_t idx) const {
+        float tint;
+        if (gBrightness >= 22) tint = 1.0f;
+        else if (gBrightness <= 10) tint = 0.0f;
+        else tint = (float)(gBrightness - 10) / 12.0f;
+
+        if (idx == 0) return CRGB(255, 60, (uint8_t)(10.0f * tint + 0.5f));
+        if (idx == 3) return CRGB(255, (uint8_t)(10.0f * tint + 0.5f), (uint8_t)(5.0f * tint + 0.5f));
+        return color[idx];
+    }
 
     // выбор ламп
     void relay() {
@@ -170,7 +184,7 @@ private:
 
     // цвет без яркости (при смене — смесь)
     CRGB baseColor(const Lamp& L) {
-        const CRGB& c = color[L.colorIdx];
+        const CRGB c = effectiveColor(L.colorIdx);
         if (L.mix >= 1) return c;
         return CRGB((uint8_t)(L.from.r + (c.r - L.from.r) * L.mix),
                     (uint8_t)(L.from.g + (c.g - L.from.g) * L.mix),

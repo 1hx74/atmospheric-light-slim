@@ -674,6 +674,17 @@
       cursor: not-allowed;
     }
 
+    .cfg-check.cfg-dither {
+      margin-bottom: 0;
+    }
+
+    .cfg-check-help {
+      margin: 5px 0 11px 21px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--ink-soft);
+    }
+
     .cfg-actions {
       display: flex;
       flex-wrap: wrap;

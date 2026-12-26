@@ -2,6 +2,23 @@
     // Board Settings via Web Serial
     const ledsInput = document.getElementById("cfg-leds");
     const autoOtaCheckbox = document.getElementById("cfg-auto-ota");
+    const ditherCheckbox = document.getElementById("cfg-dither");
+    // null — ещё не читали плату; false — старая прошивка без DITHER=
+    let ditherSupported = null;
+    const CFG_GET_RE = /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: DITHER=([01]))?(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/;
+    const CFG_OK_RE = /^CFG OK LEDS=(\d+) AUTO_OTA=([01])(?: DITHER=([01]))? REBOOT=([01])(?: MAT=([\d-]+) QR=(\S+))?$/;
+
+    function applyDitherFromGet(m) {
+      if (m[3] === "0" || m[3] === "1") {
+        ditherSupported = true;
+        ditherCheckbox.checked = m[3] === "1";
+        ditherCheckbox.disabled = false;
+      } else {
+        ditherSupported = false;
+        ditherCheckbox.checked = true;
+        ditherCheckbox.disabled = true;
+      }
+    }
     const saveBtn = document.getElementById("cfg-save-btn");
     const readBtn = document.getElementById("cfg-read-btn");
     const cfgStatus = document.getElementById("cfg-status");
@@ -241,16 +258,17 @@
       setCfgBusy(true);
       setCfgStatus("", "Чтение настроек с платы...", "Reading settings from board...");
       try {
-        const res = await sendBoardCommand("CFG GET", /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/);
+        const res = await sendBoardCommand("CFG GET", CFG_GET_RE);
         if (!res) return;
         if (res.match) {
           const n = parseInt(res.match[1], 10);
           const autoOta = res.match[2] === "1";
-          const ver = res.match[3] || "";
-          const mat = res.match[4] || "";
-          const qr = res.match[5] || "";
+          const ver = res.match[4] || "";
+          const mat = res.match[5] || "";
+          const qr = res.match[6] || "";
           ledsInput.value = String(n);
           autoOtaCheckbox.checked = autoOta;
+          applyDitherFromGet(res.match);
           if (mat && qr) {
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");
@@ -291,17 +309,33 @@
       setCfgBusy(true);
       setCfgStatus("", "Сохранение настроек на плату...", "Saving settings to board...");
       try {
-        const res = await sendBoardCommand(
-          "CFG SET LEDS=" + n + " AUTO_OTA=" + autoVal,
-          /^CFG OK LEDS=(\d+) AUTO_OTA=([01]) REBOOT=([01])(?: MAT=([\d-]+) QR=(\S+))?$/
+        const sendDither = ditherSupported !== false;
+        let res = await sendBoardCommand(
+          "CFG SET LEDS=" + n + " AUTO_OTA=" + autoVal + (sendDither ? " DITHER=" + (ditherCheckbox.checked ? 1 : 0) : ""),
+          CFG_OK_RE
         );
+        // старая прошивка отвергает неизвестный DITHER=: повторяем без него
+        if (sendDither && ditherSupported === null && res && res.err === "board") {
+          ditherSupported = false;
+          ditherCheckbox.checked = true;
+          ditherCheckbox.disabled = true;
+          res = await sendBoardCommand(
+            "CFG SET LEDS=" + n + " AUTO_OTA=" + autoVal,
+            CFG_OK_RE
+          );
+        }
         if (!res) return;
         if (res.match) {
           const savedN = parseInt(res.match[1], 10);
           const savedAuto = res.match[2] === "1";
-          const rebooted = res.match[3] === "1";
-          const mat = res.match[4] || "";
-          const qr = res.match[5] || "";
+          const rebooted = res.match[4] === "1";
+          const mat = res.match[5] || "";
+          const qr = res.match[6] || "";
+          if (res.match[3] === "0" || res.match[3] === "1") {
+            ditherSupported = true;
+            ditherCheckbox.checked = res.match[3] === "1";
+            ditherCheckbox.disabled = false;
+          }
           if (mat && qr) {
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");
@@ -337,7 +371,7 @@
       try {
         const res = await sendBoardCommand(
           "CFG GET",
-          /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/
+          CFG_GET_RE
         );
         if (!res) {
           setMatterStatus("", "", "");
@@ -346,11 +380,12 @@
         if (res.match) {
           const n = parseInt(res.match[1], 10);
           const autoOta = res.match[2] === "1";
-          const mat = res.match[4] || "";
-          const qr = res.match[5] || "";
+          const mat = res.match[5] || "";
+          const qr = res.match[6] || "";
           ledsInput.value = String(n);
           autoOtaCheckbox.checked = autoOta;
-          markBoardResponding(res.match[3] || "", rememberedPort);
+          applyDitherFromGet(res.match);
+          markBoardResponding(res.match[4] || "", rememberedPort);
           if (mat && qr) {
             setMatterCode(mat, qr);
             setMatterStatus("", "", "");

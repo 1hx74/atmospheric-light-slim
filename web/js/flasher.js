@@ -2,7 +2,7 @@
     // ===== Custom retro flashing window powered by esptool-js (replaces esp-web-tools) =====
     const ESPTOOL_JS_URL = "https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/bundle.js";
     const FLASH_MANIFEST_URL = "./manifest.json";
-    const CFG_GET_RE = /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/;
+    const CFG_GET_RE = /^CFG LEDS=(\d+) AUTO_OTA=([01])(?: DITHER=([01]))?(?: VER=(\S+))?(?: MAT=([\d-]+) QR=(\S+))?$/;
 
     const flashOpenBtn = document.getElementById("flash-open-btn");
     const boardStatus = document.getElementById("board-status");
@@ -173,13 +173,14 @@
     function applyCfgGetMatch(m, port) {
       ledsInput.value = String(parseInt(m[1], 10));
       autoOtaCheckbox.checked = m[2] === "1";
-      const mat = m[4] || "";
-      const qr = m[5] || "";
+      applyDitherFromGet(m);
+      const mat = m[5] || "";
+      const qr = m[6] || "";
       if (mat && qr) {
         setMatterCode(mat, qr);
         setMatterStatus("", "", "");
       }
-      markBoardResponding(m[3] || "", port || rememberedPort);
+      markBoardResponding(m[4] || "", port || rememberedPort);
       return !!(mat && qr);
     }
 

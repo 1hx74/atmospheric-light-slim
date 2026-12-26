@@ -14,6 +14,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 // ESP32-C3 SuperMini
 #define P_BUTTON   BOOT_PIN     // встроенная кнопка BOOT (GPIO9, INPUT_PULLUP, active LOW)
@@ -25,7 +26,8 @@
 #define LED_DARK_MA   1
 #define BOARD_MA      300       // ESP32-C3 с Wi-Fi/Matter, пики
 #define BRIGHT_TAU_MS 250       // сглаживание level
-#define BRIGHT_FLOOR  0.15f     // 1% Алисы = 15% яркости, 100% = 100%
+#define BRIGHT_FLOOR_ABS 4.8f   // мин. абсолютная яркость (из 255): порог чистого цвета при 3-кадровом дизеринге
+#define BRIGHT_GAMMA  2.4f      // перцептивная гамма: level в Алисе ощущается линейно
 #define FADE_OUT_MS   200       // быстрое плавное гашение при выключении
 #define SAVE_DELAY_MS 3000      // запись состояния в NVS через 3 с после последнего изменения
 
@@ -55,6 +57,7 @@ UI ui(leds, DEFAULT_LEDS, toShowUI);
 MatterInput matter;
 OtaManager ota;
 uint8_t gBrightness = 255;      // итоговая яркость для фейдов анимаций
+bool ditherEnabled = true;     // временной дизеринг; выключается в веб-настройщике (DITHER=0)
 uint8_t targetLevel = MT_LEVEL_MAX;   // level хаба; после перезагрузки — из NVS
 
 // потолок и задержка кадра считаются в setup() по numLeds из NVS
@@ -78,8 +81,7 @@ static void computeLedLimits(uint16_t count) {
   uint32_t maxDrawMa = (uint32_t)count * 3UL * LED_CH_MA;
   uint32_t ceilVal = (maxDrawMa > 0) ? (255UL * ledMa / maxDrawMa) : 255UL;
   ceilingBrightness = (uint8_t)min<uint32_t>(255UL, max<uint32_t>(1UL, ceilVal));
-  uint32_t txMs = ((uint32_t)count * 30UL + 300UL) / 1000UL + 2UL;
-  showDelayMs = max<uint32_t>(txMs, 8UL);  // ~120 FPS макс.: не забиваем RMT/Wi-Fi на одном ядре C3
+  showDelayMs = 1UL;  // 1 мс уступки после DMA-передачи: ~350–380 FPS на 50 LED, ~140 FPS на 200 LED
 }
 
 void applyPower(bool on, bool fade);
@@ -341,8 +343,8 @@ static void handleSerialConfigLine(char* line) {
   for (size_t i = 0; i < len; i++) line[i] = (char)toupper((unsigned char)line[i]);
 
   if (strcmp(line, "CFG GET") == 0) {
-    Serial.printf("CFG LEDS=%u AUTO_OTA=%u VER=%s MAT=%s QR=%s\n",
-                  (unsigned)numLeds, ota.isAutoEnabled() ? 1u : 0u, FW_VERSION,
+    Serial.printf("CFG LEDS=%u AUTO_OTA=%u DITHER=%u VER=%s MAT=%s QR=%s\n",
+                  (unsigned)numLeds, ota.isAutoEnabled() ? 1u : 0u, ditherEnabled ? 1u : 0u, FW_VERSION,
                   matter.manualPairingCode(), matter.qrCodePayload());
     return;
   }
@@ -381,8 +383,10 @@ static void handleSerialConfigLine(char* line) {
 
   bool hasLeds = false;
   bool hasAuto = false;
+  bool hasDither = false;
   uint16_t newLeds = numLeds;
   bool newAuto = ota.isAutoEnabled();
+  bool newDither = ditherEnabled;
 
   char* p = line + 8;
   while (*p) {
@@ -408,13 +412,21 @@ static void handleSerialConfigLine(char* line) {
       }
       hasAuto = true;
       newAuto = (v != 0);
+    } else if (strncmp(tok, "DITHER=", 7) == 0) {
+      uint32_t v = 0;
+      if (!parseUintStrict(tok + 7, v) || v > 1) {
+        Serial.println("CFG ERR");
+        return;
+      }
+      hasDither = true;
+      newDither = (v != 0);
     } else {
       Serial.println("CFG ERR");
       return;
     }
   }
 
-  if (!hasLeds && !hasAuto) {
+  if (!hasLeds && !hasAuto && !hasDither) {
     Serial.println("CFG ERR");
     return;
   }
@@ -423,15 +435,22 @@ static void handleSerialConfigLine(char* line) {
     ota.setAutoEnabled(newAuto);
   }
 
+  if (hasDither) {
+    ditherEnabled = newDither;
+    statePrefs.putBool("dither", ditherEnabled);
+    ledDriver.setDitherEnabled(ditherEnabled);   // сразу, без перезагрузки
+  }
+
   bool needReboot = false;
   if (hasLeds && newLeds != numLeds) {
     statePrefs.putUShort("nleds", newLeds);
     needReboot = true;
   }
 
-  Serial.printf("CFG OK LEDS=%u AUTO_OTA=%u REBOOT=%u MAT=%s QR=%s\n",
+  Serial.printf("CFG OK LEDS=%u AUTO_OTA=%u DITHER=%u REBOOT=%u MAT=%s QR=%s\n",
                 (unsigned)(hasLeds ? newLeds : numLeds),
                 ota.isAutoEnabled() ? 1u : 0u,
+                ditherEnabled ? 1u : 0u,
                 needReboot ? 1u : 0u,
                 matter.manualPairingCode(), matter.qrCodePayload());
 
@@ -511,6 +530,9 @@ void setup() {
   fsm.setNumLeds(numLeds);
   ui.setNumLeds(numLeds);
 
+  ditherEnabled = statePrefs.getBool("dither", true);
+  ledDriver.setDitherEnabled(ditherEnabled);
+
   FastLED.addLeds(&ledDriver, leds, numLeds);
   FastLED.setDither(0);
 
@@ -589,7 +611,7 @@ void loop() {
     }
   }
 
-  // level сглаживаем по времени; яркость: 15%..100% потолка, квадратичная кривая
+  // level сглаживаем по времени; яркость: от абсолютного пола BRIGHT_FLOOR_ABS до потолка, гамма 2.4
   static float level = targetLevel;
   static uint32_t lastMs = 0;
   uint32_t now = millis();
@@ -598,8 +620,15 @@ void loop() {
   if (!fsm.isOn() || fabsf(targetLevel - level) < 0.5f) level = targetLevel;
   else level += (targetLevel - level) * dt / (BRIGHT_TAU_MS + dt);
   float x = max(0.0f, level - 1) / (MT_LEVEL_MAX - 1);
-  float bright = ceilingBrightness * (BRIGHT_FLOOR + (1 - BRIGHT_FLOOR) * x * x);
-  gBrightness = bright + 0.5f;
+  // перцептивная кривая: от абсолютного пола (не выше потолка) до потолка, гамма 2.4
+  float floorB = min((float)ceilingBrightness, BRIGHT_FLOOR_ABS);
+  float bright = floorB + ((float)ceilingBrightness - floorB) * powf(x, BRIGHT_GAMMA);
+  gBrightness = (uint8_t)(bright + 0.5f);
+  // 16-битный масштаб прямо из float, без промежуточного округления до 8 бит
+  const uint16_t scale16 = (uint16_t)lroundf(bright * 65535.0f / 255.0f);
+  // gBrightness — опорная 8-битная яркость для фейдов; не даём ей стать 0, пока лента должна светить
+  if (gBrightness == 0 && scale16 > 0) gBrightness = 1;
+  ledDriver.setScale16(scale16, gBrightness);
 
   // одиночное нажатие: тоггл вкл/выкл в любом режиме (с отчётом в Matter)
   // любая кнопка во время предпросмотра завершает его и возвращает прежний режим
@@ -646,10 +675,8 @@ void loop() {
   if (lm == MT_MODE_MANUAL) lm = colorSlot();
   if (lm != MT_MODE_NONE) matter.reportLocalMode(lm);
 
-  static uint8_t phase = 0;
-  phase += 167;
-  uint8_t whole = bright;
-  FastLED.setBrightness(whole + ((bright - whole) * 256 > phase));
+  // дробная яркость теперь в 16-битном дизеринге драйвера, глобальный 1-битный phase не нужен
+  FastLED.setBrightness(gBrightness);
   ui.update();
 
   FastLED.show();

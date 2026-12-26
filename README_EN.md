@@ -64,4 +64,9 @@ When powered on without a hub, the onboard blue LED (`GPIO8`) stays solid and th
 - **5× click** — reset hub pairing and start a new 3-minute search
 - **6× click** — check and install Wi-Fi OTA update
 
-**Matter / Yandex Alice:** power, brightness (1–100% mapped to 15–100% on the strip), 4 color-temperature modes (Favorites, Demo, New Year, Halloween), and 18 color slots. Power state, brightness, mode, and effect persist across power loss.
+**Matter / Yandex Alice:** power, brightness (1–100% follows a perceptual gamma of 2.4 down to an absolute floor of 4.8/255: on 50 LEDs this is ~3.4% of the ceiling, about 4× dimmer than the old minimum, while color accuracy is kept), 4 color-temperature modes (Favorites, Demo, New Year, Halloween), and 18 color slots. Power state, brightness, mode, and effect persist across power loss.
+
+Temporal dithering is enabled by default, stays on across the whole brightness range, and picks its mode from the LED count and refresh rate. It can be turned off in the web configurator, next to the auto-update checkbox:
+- **up to 120 LEDs** — 3-frame cycle (`0`, `1/3`, `2/3`, `1`), about 9.6-bit effective depth per channel, ~240–380 FPS;
+- **121–220 LEDs** — 2-frame `1:1` cycle, 9-bit effective depth per channel, ~140–240 FPS;
+- **more than 220 LEDs** — temporal dithering turns off (standard rounding, ~100–140 FPS) so long strips do not flicker.
