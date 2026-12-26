@@ -1,5 +1,6 @@
 #include "FSM.h"
 #include "UI.h"
+#include <esp_random.h>
 
 FSM::FSM(InputState* state, EffectSequence& effectSequence, Effect*& nowEffect,
          CRGB* leds, uint16_t NUM_LEDS, uint8_t* toShowUI, PresetStore& presets)
@@ -81,7 +82,7 @@ void FSM::setPower(bool on) {
     if (on == powered) return;
     powered = on;
     if (!on) return;
-    demoLastSwitch = millis();              // демо не должно сразу переключиться
+    restartAutoTimer();                     // авторежим не должен сразу переключиться
     if (nowEffect) nowEffect->begin(leds, numLeds);   // чистый старт, value и режим те же
 }
 
@@ -108,7 +109,8 @@ void FSM::selectMode(uint8_t mode) {
     } else if (mode == MT_MODE_DEMO) {
         if (fsmState == DEMO) return;
         if (effectSequence.currentList() != &presets.list(PL_MAIN) || held) enterManualKeeping();
-        demoLastSwitch = millis();
+        restartAutoTimer();
+        resetAutoDeck(presets.list(PL_MAIN), effectSequence.index());
         setState(DEMO);
     } else if (mode == MT_MODE_FAV || mode == MT_MODE_NY || mode == MT_MODE_HW) {
         const PresetList& l = presets.list(mode == MT_MODE_NY ? PL_NY : mode == MT_MODE_HW ? PL_HW : PL_FAV);
@@ -117,7 +119,8 @@ void FSM::selectMode(uint8_t mode) {
         packMode = mode;
         effectSequence.setList(&l, 0);
         showCurrent();          // с первого элемента, со своим value
-        demoLastSwitch = millis();
+        restartAutoTimer();
+        resetAutoDeck(l, 0);
         setState(FAVORITE);
     }
 }
@@ -159,7 +162,8 @@ void FSM::update() {
                 packMode = MT_MODE_FAV;
                 effectSequence.setList(&favList(), 0);
                 showCurrent();
-                demoLastSwitch = millis();
+                restartAutoTimer();
+                resetAutoDeck(favList(), 0);
                 setState(FAVORITE);
             } else {
                 setState(MANUAL);
@@ -188,11 +192,10 @@ void FSM::update() {
                 localReport = MT_MODE_MANUAL;
                 break;
             }
-            if (now - demoLastSwitch >= DEMO_INTERVAL) {
-                demoLastSwitch = now;
-                held = false;
-                effectSequence.next();
-                showCurrent();   // автоцикл демо хабу не сообщаем: зона CT та же
+            if (now - demoLastSwitch >= autoIntervalMs) {
+                restartAutoTimer();
+                effectSequence.select(nextAutoIndex(presets.list(PL_MAIN)));
+                showCurrent();   // held сбрасывается; автоцикл демо хабу не сообщаем: зона CT та же
             }
             nowEffect->update(value);
             break;
@@ -209,11 +212,16 @@ void FSM::update() {
                 break;
             }
 
-            if (now - demoLastSwitch >= DEMO_INTERVAL) {
-                demoLastSwitch = now;
-                if (!stepPack(1)) {
+            if (now - demoLastSwitch >= autoIntervalMs) {
+                restartAutoTimer();
+                const PresetList& l = packList();
+                if (!l.count) {
                     enterManualKeeping();
                     effectSequence.next();
+                    showCurrent();
+                } else {
+                    if (effectSequence.currentList() != &l) effectSequence.setList(&l, 0);
+                    effectSequence.select(nextAutoIndex(l));
                     showCurrent();
                 }
             }
@@ -240,7 +248,8 @@ void FSM::toggleFavMode() {
     packMode = MT_MODE_FAV;
     effectSequence.setList(&l, 0);
     showCurrent();
-    demoLastSwitch = millis();
+    restartAutoTimer();
+    resetAutoDeck(l, 0);
     setState(FAVORITE);
     toShowUI[static_cast<int>(UIAnimation::DEMO_EFFECT)] += 1;
     localReport = MT_MODE_FAV;
@@ -262,21 +271,12 @@ void FSM::toggleFavorite() {
             } else {
                 effectSequence.select(removed < at ? at - 1 : at);
                 showCurrent();
+                resetAutoDeck(favList(), effectSequence.index());   // индексы сдвинулись
             }
         }
     } else if (presets.addFav(p)) {
         toShowUI[static_cast<int>(UIAnimation::FAV_ADD_EFFECT)] += 1;
     }
-}
-
-bool FSM::stepPack(int dir) {
-    const PresetList& l = packList();
-    if (!l.count) return false;
-    if (effectSequence.currentList() != &l) effectSequence.setList(&l, 0);
-    if (dir > 0) effectSequence.next();
-    else effectSequence.prev();
-    showCurrent();
-    return true;
 }
 
 uint8_t FSM::takeLocalReport() {
@@ -315,9 +315,11 @@ void FSM::restore(uint8_t m, int idx, bool idxIsEffect) {
     int at = idxIsEffect ? findEffect(main, idx) : idx;
     effectSequence.setList(&main, at);
     showCurrent();
-    demoLastSwitch = millis();
-    if (m == MT_MODE_DEMO) setState(DEMO);
-    else setState(MANUAL);
+    restartAutoTimer();
+    if (m == MT_MODE_DEMO) {
+        resetAutoDeck(main, effectSequence.index());
+        setState(DEMO);
+    } else setState(MANUAL);
 
     if (m == MT_MODE_FAV || m == MT_MODE_NY || m == MT_MODE_HW) {
         const PresetList& l = presets.list(m == MT_MODE_NY ? PL_NY : m == MT_MODE_HW ? PL_HW : PL_FAV);
@@ -325,6 +327,7 @@ void FSM::restore(uint8_t m, int idx, bool idxIsEffect) {
         packMode = m;
         effectSequence.setList(&l, idxIsEffect ? findEffect(l, idx) : idx);
         showCurrent();
+        resetAutoDeck(l, effectSequence.index());
         setState(FAVORITE);
     }
     if (powered) toShowUI[static_cast<int>(UIAnimation::LOAD_EFFECT)] += 1;
@@ -340,6 +343,7 @@ void FSM::listsChanged() {
         } else {
             effectSequence.setList(&l, effectSequence.index());
             showCurrent();
+            resetAutoDeck(l, effectSequence.index());
         }
         return;
     }
@@ -347,6 +351,7 @@ void FSM::listsChanged() {
     effectSequence.setList(&main, effectSequence.currentList() == &main ? effectSequence.index() : 0);
     if (held) apply(heldPreset);
     else showCurrent();
+    if (fsmState == DEMO) resetAutoDeck(main, effectSequence.index());
 }
 
 void FSM::startPreview(uint8_t effectId, uint16_t v, uint16_t mask, const uint32_t* colors) {
@@ -378,4 +383,72 @@ void FSM::stopPreview() {
     effectSequence.select(effectSequence.index());   // список мог стать короче
     Preset p = held ? heldPreset : effectSequence.currentPreset();
     apply(p);   // nowEffect == nullptr — эффект стартует заново
+    // списки могли поменяться во время предпросмотра (listsChanged() его пропускает)
+    if (fsmState == DEMO) resetAutoDeck(presets.list(PL_MAIN), effectSequence.index());
+    else if (fsmState == FAVORITE) resetAutoDeck(packList(), effectSequence.index());
+}
+
+// ---------------------------------------------------------------------------
+// Автопереключение в DEMO и FAVORITE (избранное / новый год / хеллоуин):
+// интервал 24..42 с с гауссовыми весами, эффекты — из колоды (каждый пресет плейлиста
+// по разу за круг), по возможности не тот же движок, что в последних 2 показах.
+// ---------------------------------------------------------------------------
+
+// {24, 27, 30, 33, 36, 39, 42} с, веса {1, 3, 5, 6, 5, 3, 1}, сумма 24
+uint32_t FSM::rollAutoInterval() {
+    static const uint8_t weights[7] = {1, 3, 5, 6, 5, 3, 1};
+    uint8_t r = esp_random() % 24;
+    uint8_t i = 0;
+    while (i < 6 && r >= weights[i]) r -= weights[i++];
+    return (24 + 3 * i) * 1000UL;
+}
+
+void FSM::restartAutoTimer() {
+    demoLastSwitch = millis();
+    autoIntervalMs = rollAutoInterval();
+}
+
+void FSM::resetAutoDeck(const PresetList& l, int currentIdx) {
+    bagList = &l;
+    bagCount = 0;
+    recentCount = 0;
+    lastIdx = -1;
+    bool played = currentIdx >= 0 && currentIdx < l.count;
+    uint8_t shown = played ? l.items[currentIdx].effect : 0xFF;
+    if (held) {   // показан пресет Алисы вне main: в колоде он не сыгран, но его движок — последний
+        shown = heldPreset.effect;
+        if (!played || l.items[currentIdx].effect != shown) played = false;
+    }
+    if (played) lastIdx = currentIdx;
+    if (shown != 0xFF) recentEff[recentCount++] = shown;
+    for (uint8_t i = 0; i < l.count; i++)
+        if (!played || i != currentIdx) bag[bagCount++] = i;
+}
+
+uint8_t FSM::nextAutoIndex(const PresetList& l) {
+    if (l.count <= 1) return 0;
+    if (bagList != &l) resetAutoDeck(l, effectSequence.index());
+    if (!bagCount)   // круг сыгран — новая колода из всех
+        for (uint8_t i = 0; i < l.count; i++) bag[bagCount++] = i;
+
+    // ступени: 1 — движок не из последних 2; 2 — не как у последнего; 3 — не тот же пресет; 4 — любой
+    uint8_t pos = 0;
+    for (uint8_t tier = 1; tier <= 4; tier++) {
+        uint8_t ok[MAX_PRESETS], n = 0;
+        for (uint8_t i = 0; i < bagCount; i++) {
+            uint8_t idx = bag[i], eff = l.items[idx].effect;
+            if (tier < 4 && idx == lastIdx) continue;
+            if (tier == 1 && ((recentCount > 0 && eff == recentEff[0]) || (recentCount > 1 && eff == recentEff[1]))) continue;
+            if (tier == 2 && recentCount > 0 && eff == recentEff[recentCount - 1]) continue;
+            ok[n++] = i;
+        }
+        if (n) { pos = ok[esp_random() % n]; break; }
+    }
+
+    uint8_t chosen = bag[pos];
+    bag[pos] = bag[--bagCount];
+    if (recentCount < 2) recentEff[recentCount++] = l.items[chosen].effect;
+    else { recentEff[0] = recentEff[1]; recentEff[1] = l.items[chosen].effect; }
+    lastIdx = chosen;
+    return chosen;
 }

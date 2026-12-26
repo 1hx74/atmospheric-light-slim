@@ -5,8 +5,6 @@
 #include "Presets.h"
 #include "MatterInput.h"
 
-#define DEMO_INTERVAL   30000
-
 enum FSMState {
     LOAD,
     FAVORITE,
@@ -52,6 +50,15 @@ private:
     PresetStore& presets;
 
     unsigned long demoLastSwitch = 0;
+    uint32_t autoIntervalMs = 33000;   // до следующего автопереключения, 24..42 с
+
+    // Автопереключение: колода индексов плейлиста (каждый по разу за круг) + последние 2 движка
+    uint8_t bag[MAX_PRESETS];
+    uint8_t bagCount = 0;
+    const PresetList* bagList = nullptr;
+    uint8_t recentEff[2] = {0xFF, 0xFF};
+    uint8_t recentCount = 0;
+    int8_t lastIdx = -1;
     uint16_t value = PRESET_DEFAULT_VALUE;
     uint8_t localReport = MT_MODE_NONE;
     uint8_t packMode = MT_MODE_FAV;  // список в FAVORITE: избранное / новый год / хеллоуин
@@ -77,5 +84,8 @@ private:
     void toggleFavorite();
     void toggleFavMode();                  // 4× клик: режим избранного вкл/выкл
     bool inFavMode() const { return fsmState == FAVORITE && packMode == MT_MODE_FAV; }
-    bool stepPack(int dir);
+    uint32_t rollAutoInterval();                       // 24..42 с с гауссовыми весами
+    void restartAutoTimer();                           // отсчёт заново, новый интервал
+    void resetAutoDeck(const PresetList& l, int currentIdx);   // новая колода: currentIdx уже сыгран
+    uint8_t nextAutoIndex(const PresetList& l);        // следующий из колоды, движок не из последних 2
 };
