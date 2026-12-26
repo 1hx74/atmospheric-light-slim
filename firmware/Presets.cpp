@@ -4,7 +4,15 @@
 
 #define PRESETS_NAMESPACE "presets"
 #define NEO_PAIRS_KEY     "neopairs"
-#define PRESETS_BLOB_VER  3   // v1 — без mask (3 байта), v2 — с mask (5 байт), v3 — как v2 + 9 байт своих цветов у Aurora с mask == 1
+#define PRESETS_BLOB_VER  4   // v1 — без mask (3 байта), v2 — с mask (5 байт), v3 — как v2 + 9 байт своих цветов у Aurora с mask == 1,
+                              // v4 — как v3 + 3 байта своего цвета у Garland с mask == 1
+
+// сколько байт своих цветов дописано после записи пресета
+static size_t extraBytes(uint8_t ver, const Preset& p) {
+    if (ver >= 3 && presetAuroraCustom(p)) return 9;
+    if (ver >= 4 && presetGarlandCustom(p)) return 3;
+    return 0;
+}
 
 static const char* const KEYS[PL_COUNT] = {"main", "ny", "hw", "fav"};
 
@@ -20,10 +28,10 @@ static bool readBlob(Preferences& p, const char* key, PresetList& l) {
     size_t len = p.getBytesLength(key);
     if (len < 2 || len > sizeof(buf) || p.getBytes(key, buf, len) != len) return false;
     uint8_t ver = buf[0], n = buf[1];
-    size_t rec = ver == 1 ? 3 : (ver == 2 || ver == PRESETS_BLOB_VER) ? 5 : 0;
-    if (!rec || n > MAX_PRESETS) return false;
-    if (ver != PRESETS_BLOB_VER && len != 2 + n * rec) return false;
-    if (ver == PRESETS_BLOB_VER && (len < 2 + n * rec || len > 2 + n * (rec + 9))) return false;
+    if (ver < 1 || ver > PRESETS_BLOB_VER || n > MAX_PRESETS) return false;
+    size_t rec = ver == 1 ? 3 : 5;
+    if (ver <= 2 && len != 2 + n * rec) return false;
+    if (ver >= 3 && (len < 2 + n * rec || len > 2 + n * (rec + 9))) return false;
     Preset tmp[MAX_PRESETS];
     size_t pos = 2;
     for (uint8_t i = 0; i < n; i++) {
@@ -31,11 +39,12 @@ static bool readBlob(Preferences& p, const char* key, PresetList& l) {
         const uint8_t* r = buf + pos;
         pos += rec;
         tmp[i] = Preset{r[0], (uint16_t)(r[1] | (r[2] << 8)), (uint16_t)(rec == 5 ? (r[3] | (r[4] << 8)) : 0)};
-        if (ver == PRESETS_BLOB_VER && presetAuroraCustom(tmp[i])) {
-            if (pos + 9 > len) return false;
-            for (int k = 0; k < 3; k++)
+        size_t extra = extraBytes(ver, tmp[i]);
+        if (extra) {
+            if (pos + extra > len) return false;
+            for (size_t k = 0; k < extra / 3; k++)
                 tmp[i].colors[k] = ((uint32_t)buf[pos + k * 3] << 16) | ((uint32_t)buf[pos + k * 3 + 1] << 8) | buf[pos + k * 3 + 2];
-            pos += 9;
+            pos += extra;
         }
         if (!presetValid(tmp[i])) return false;
     }
@@ -131,12 +140,11 @@ bool PresetStore::save(PresetListId id) {
         r[3] = it.mask & 0xFF;
         r[4] = it.mask >> 8;
         pos += 5;
-        if (presetAuroraCustom(it)) {
-            for (int k = 0; k < 3; k++) {
-                buf[pos + k * 3] = it.colors[k] >> 16; buf[pos + k * 3 + 1] = it.colors[k] >> 8; buf[pos + k * 3 + 2] = it.colors[k] & 0xFF;
-            }
-            pos += 9;
+        size_t extra = extraBytes(PRESETS_BLOB_VER, it);
+        for (size_t k = 0; k < extra / 3; k++) {
+            buf[pos + k * 3] = it.colors[k] >> 16; buf[pos + k * 3 + 1] = it.colors[k] >> 8; buf[pos + k * 3 + 2] = it.colors[k] & 0xFF;
         }
+        pos += extra;
     }
     Preferences p;
     if (!p.begin(PRESETS_NAMESPACE, false)) return false;

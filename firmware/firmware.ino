@@ -115,6 +115,8 @@ static void printPresetList(const char* name, PresetListId id) {
     if (l.items[i].mask) Serial.printf(":%X", (unsigned)l.items[i].mask);   // маска палитры — только если задана
     if (presetAuroraCustom(l.items[i]))   // свои цвета Aurora: 5:512:1:RRGGBB-RRGGBB-RRGGBB
       Serial.printf(":%06lX-%06lX-%06lX", (unsigned long)l.items[i].colors[0], (unsigned long)l.items[i].colors[1], (unsigned long)l.items[i].colors[2]);
+    if (presetGarlandCustom(l.items[i]))   // свой цвет Garland: 6:1023:1:RRGGBB
+      Serial.printf(":%06lX", (unsigned long)l.items[i].colors[0]);
   }
   Serial.println();
 }
@@ -192,7 +194,7 @@ static bool parseAuroraColors(char* s, uint32_t* out) {
   return true;
 }
 
-// "e:v[:hexmask[:RRGGBB-RRGGBB-RRGGBB]],e:v,..." -> список; false при любой ошибке
+// "e:v[:hexmask[:RRGGBB-RRGGBB-RRGGBB | RRGGBB]],e:v,..." -> список; false при любой ошибке
 static bool parsePresetList(char* s, PresetList& out) {
   out.count = 0;
   if (!s || !*s) return false;
@@ -215,9 +217,11 @@ static bool parsePresetList(char* s, PresetList& out) {
     if (maskStr && (!parseHexStrict(maskStr, m) || m > 0xFFFF)) return false;
     if (out.count >= MAX_PRESETS) return false;
     Preset pr{(uint8_t)e, (uint16_t)v, (uint16_t)m};
-    if (colStr) {   // свои цвета бывают только у Aurora с mask == 1
-      if (!presetAuroraCustom(pr) || !parseAuroraColors(colStr, pr.colors)) return false;
-    } else if (presetAuroraCustom(pr)) return false;
+    if (colStr) {   // свои цвета бывают только у Aurora (3) и Garland (1) с mask == 1
+      if (presetAuroraCustom(pr)) { if (!parseAuroraColors(colStr, pr.colors)) return false; }
+      else if (presetGarlandCustom(pr)) { if (!parseRgb6(colStr, pr.colors[0])) return false; }
+      else return false;
+    } else if (presetAuroraCustom(pr) || presetGarlandCustom(pr)) return false;
     out.items[out.count++] = pr;
     if (!comma) break;
     s = comma + 1;
@@ -285,7 +289,7 @@ static void handlePresetsCommand(char* args) {
   Serial.println("CFG ERR PRESETS");
 }
 
-// args: " OFF" | " <effect> <value> [hexmask [RRGGBB-RRGGBB-RRGGBB]]" | " NEOPAIRS [RRGGBB-RRGGBB,...]"
+// args: " OFF" | " <effect> <value> [hexmask [RRGGBB-RRGGBB-RRGGBB | RRGGBB]]" | " NEOPAIRS [RRGGBB-RRGGBB,...]"
 static void handlePreviewCommand(char* args) {
   char* p = args;
   char* a = nextToken(p);
@@ -315,8 +319,9 @@ static void handlePreviewCommand(char* args) {
   }
   if (d) {
     Preset pr{(uint8_t)e, (uint16_t)v, (uint16_t)m};
-    if (!presetAuroraCustom(pr) || !parseAuroraColors(d, cols)) { Serial.println("CFG ERR PREVIEW"); return; }
-  } else if (e == EFF_AURORA && m == 1) {
+    bool ok = presetAuroraCustom(pr) ? parseAuroraColors(d, cols) : presetGarlandCustom(pr) ? parseRgb6(d, cols[0]) : false;
+    if (!ok) { Serial.println("CFG ERR PREVIEW"); return; }
+  } else if ((e == EFF_AURORA || e == EFF_GARLAND) && m == 1) {
     Serial.println("CFG ERR PREVIEW");
     return;
   }

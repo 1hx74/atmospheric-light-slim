@@ -1,10 +1,10 @@
 /* Presets model: lists, defaults, Neo palettes (built-in + custom), serialization, swatch colors, Alice slot tables. */
-    const PS_NAMES = ["Firefly", "Bulbs", "Wave", "Vintage", "Neo", "Aurora"];
+    const PS_NAMES = ["Firefly", "Bulbs", "Wave", "Vintage", "Neo", "Aurora", "Garland"];
     const PS_LISTS = ["MAIN", "NY", "HW", "FAV"];
     const PS_DEFAULTS = {
-      MAIN: [[0, 512], [1, 512], [2, 512], [3, 512], [4, 512], [5, 512]],
-      NY: [[3, 512], [1, 323], [5, 870], [5, 512], [2, 128]],
-      HW: [[5, 1023], [2, 771], [5, 395], [1, 753], [2, 128]],
+      MAIN: [[0, 596], [1, 512], [2, 512], [3, 512], [4, 512], [5, 0], [6, 1023], [2, 42], [5, 614], [2, 320], [6, 320], [5, 819], [2, 911]],
+      NY: [[3, 512], [2, 512], [1, 323], [4, 512], [2, 911]],
+      HW: [[1, 753], [4, 512, 0x0314], [5, 614], [2, 42], [2, 512]],
       FAV: []
     };
     const PS_NEO_PAIRS = [
@@ -14,12 +14,9 @@
       [[0, 60, 255], [90, 255, 0]]
     ];
     const PS_AURORA = [
-      [0, "Мороз", "Frost", [0, 150, 255]], [100, "Зима", "Winter", [0, 70, 255]],
-      [240, "Сияние", "Aurora", [0, 200, 90]], [285, "Синий", "Blue", [0, 60, 255]],
-      [330, "Сумерки", "Dusk", [60, 0, 255]], [395, "Слива", "Plum", [160, 0, 110]],
-      [455, "Роза", "Rose", [230, 0, 50]], [512, "Медь", "Copper", [220, 28, 0]],
-      [620, "Закат", "Sunset", [255, 50, 0]], [740, "Янтарь", "Amber", [255, 85, 0]],
-      [870, "Золото", "Gold", [255, 105, 0]], [1023, "Лава", "Lava", [255, 40, 0]]
+      [0, "Мороз", "Frost", [0, 84, 255]], [205, "Сияние", "Aurora", [18, 183, 9]],
+      [410, "Сумерки", "Dusk", [60, 0, 255]], [614, "Слива", "Plum", [160, 0, 110]],
+      [819, "Медь", "Copper", [220, 28, 0]], [1023, "Лава", "Lava", [255, 40, 0]]
     ];
     const PS_HUES = [["Красный", "Red"], ["Жёлтый", "Yellow"], ["Зелёный", "Green"], ["Голубой", "Cyan"], ["Синий", "Blue"], ["Пурпурный", "Magenta"]];
     const PS_SATS = [[100, "макс. насыщенность", "max saturation"], [50, "средняя насыщенность", "medium saturation"], [20, "мин. насыщенность", "min saturation"]];
@@ -28,19 +25,24 @@
     const psDirty = { MAIN: false, NY: false, HW: false, FAV: false, NEOPAIRS: false };
     const PS_NEO_MAX_CUSTOM = 6;
     let psCustomPairs = [];      // custom Neo pairs: [[[r,g,b],[r,g,b]], ...], indices 10..15 in masks
-    for (const k of PS_LISTS) psLists[k] = PS_DEFAULTS[k].map(([e, v]) => ({ e, v, m: 0 }));
+    for (const k of PS_LISTS) psLists[k] = PS_DEFAULTS[k].map(([e, v, m]) => ({ e, v, m: m || 0 }));
     const PS_EDITABLE = ["NY", "HW", "FAV"];
     const psRu = () => lang === "ru";
 
     // ---- preset helpers ----
     // Aurora with m === 1 carries its own triad p.c = [[r,g,b] x3] (main, edge, core)
     const psAuroraCustom = p => p.e === 5 && (p.m || 0) === 1 && Array.isArray(p.c);
-    const psClone = p => { const q = { e: p.e, v: p.v, m: p.m || 0 }; if (psAuroraCustom(p)) q.c = p.c.map(c => c.slice()); return q; };
-    const psKey = p => p.e + ":" + p.v + ":" + (p.m || 0) + (psAuroraCustom(p) ? ":" + p.c.map(psRgbToHex).join("-") : "");
+    // Garland with m === 1 carries its own color p.c = [[r,g,b]]
+    const psGarlandCustom = p => p.e === 6 && (p.m || 0) === 1 && Array.isArray(p.c);
+    const psHasColors = p => psAuroraCustom(p) || psGarlandCustom(p);
+    const PS_GARLAND_DEFAULT = [255, 60, 10];   // тёплый золотой
+    const psGarlandColor = p => psGarlandCustom(p) ? p.c[0].slice() : PS_GARLAND_DEFAULT.slice();
+    const psClone = p => { const q = { e: p.e, v: p.v, m: p.m || 0 }; if (psHasColors(p)) q.c = p.c.map(c => c.slice()); return q; };
+    const psKey = p => p.e + ":" + p.v + ":" + (p.m || 0) + (psHasColors(p) ? ":" + p.c.map(psRgbToHex).join("-") : "");
     const psSame = (a, b) => psKey(a) === psKey(b);
     function psEncode(p) {
       let s = p.e + ":" + p.v + (p.m ? ":" + p.m.toString(16).toUpperCase() : "");
-      if (psAuroraCustom(p)) s += ":" + p.c.map(psRgbToHex).join("-");
+      if (psHasColors(p)) s += ":" + p.c.map(psRgbToHex).join("-");
       return s;
     }
     function psParseList(str) {
@@ -51,13 +53,15 @@
         if (f.length < 2 || f.length > 4) return null;
         const e = Number(f[0]), v = Number(f[1]);
         const m = f.length >= 3 ? parseInt(f[2], 16) : 0;
-        if (!Number.isInteger(e) || !Number.isInteger(v) || e < 0 || e > 5 || v < 0 || v > 1023 || !(m >= 0 && m <= 0xFFFF)) return null;
+        if (!Number.isInteger(e) || !Number.isInteger(v) || e < 0 || e > 6 || v < 0 || v > 1023 || !(m >= 0 && m <= 0xFFFF)) return null;
         const p = { e, v, m };
+        const hexRgb = h => { const n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
         if (f.length === 4) {
           const cm = f[3].match(/^([0-9A-F]{6})-([0-9A-F]{6})-([0-9A-F]{6})$/i);
-          if (e !== 5 || m !== 1 || !cm) return null;
-          p.c = [cm[1], cm[2], cm[3]].map(h => { const n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; });
-        } else if (e === 5 && m === 1) return null;
+          if (e === 5 && m === 1 && cm) p.c = [cm[1], cm[2], cm[3]].map(hexRgb);
+          else if (e === 6 && m === 1 && /^[0-9A-F]{6}$/i.test(f[3])) p.c = [hexRgb(f[3])];
+          else return null;
+        } else if ((e === 5 || e === 6) && m === 1) return null;
         out.push(p);
       }
       return out.length > 24 ? null : out;
@@ -80,6 +84,7 @@
     function psSwatchColor(p) {
       if (p.e === 2) return psHsv(psMap(p.v, 0, 1023, 0, 255), 1, 1);
       if (p.e === 5) return psRgb(psAuroraAt(p.v)[3]);
+      if (p.e === 6) return psRgb(psGarlandColor(p));
       return null;
     }
     // ---- Neo pairs (10 built-in + up to 6 custom) ----
@@ -103,18 +108,12 @@
     }
     // Built-in Aurora triads from Aurora.h tris[]: [at, main, edge, core]
     const PS_AURORA_TRIS = [
-      [0,    [0, 150, 255], [0, 70, 220],  [0, 200, 255]],
-      [100,  [0, 70, 255],  [0, 15, 200],  [0, 130, 255]],
-      [240,  [0, 200, 90],  [0, 120, 110], [20, 255, 120]],
-      [285,  [0, 60, 255],  [0, 20, 190],  [0, 110, 255]],
-      [330,  [60, 0, 255],  [25, 0, 190],  [100, 0, 255]],
-      [395,  [160, 0, 110], [100, 0, 85],  [210, 0, 120]],
-      [455,  [230, 0, 50],  [150, 0, 35],  [255, 10, 35]],
-      [512,  [220, 28, 0],  [140, 8, 0],   [255, 45, 0]],
-      [620,  [255, 50, 0],  [150, 0, 60],  [255, 30, 90]],
-      [740,  [255, 85, 0],  [110, 0, 70],  [255, 110, 0]],
-      [870,  [255, 105, 0], [160, 50, 0],  [255, 115, 0]],
-      [1023, [255, 40, 0],  [180, 5, 0],   [255, 75, 0]]
+      [0,    [0, 84, 255],   [0, 66, 207],   [166, 250, 254]],
+      [205,  [18, 183, 9],   [191, 47, 224], [9, 248, 232]],
+      [410,  [60, 0, 255],   [25, 0, 190],   [100, 0, 255]],
+      [614,  [160, 0, 110],  [100, 0, 85],   [255, 0, 146]],
+      [819,  [220, 28, 0],   [140, 8, 0],    [255, 45, 0]],
+      [1023, [255, 40, 0],   [180, 5, 0],    [255, 75, 0]]
     ];
     // Main triad for a palette position, same RGB interpolation as Aurora::palette()
     function psAuroraTriad(v) {
@@ -135,7 +134,7 @@
     // List row text: "Vintage" | "Neo · N пар" | "Aurora" | "<Name> · <value>"
     function psRowText(p) {
       const name = PS_NAMES[p.e];
-      if (p.e === 3 || p.e === 5) return name;
+      if (p.e === 3 || p.e === 5 || p.e === 6) return name;
       if (p.e === 4) { const n = psNeoActiveCount(p.m); return name + " · " + n + " " + psPairsWord(n); }
       return name + " · " + p.v;
     }

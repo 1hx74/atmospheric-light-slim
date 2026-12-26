@@ -5,6 +5,7 @@
 #include "Vintage.h"
 #include "Neo.h"
 #include "Aurora.h"
+#include "Garland.h"
 
 EffectSequence::EffectSequence() {
     engines[EFF_FIREFLY] = new Firefly();
@@ -13,6 +14,7 @@ EffectSequence::EffectSequence() {
     engines[EFF_VINTAGE] = new Vintage();
     engines[EFF_NEO]     = new Neo();
     engines[EFF_AURORA]  = new Aurora();
+    engines[EFF_GARLAND] = new Garland();
     list = nullptr;
     idx = 0;
 }

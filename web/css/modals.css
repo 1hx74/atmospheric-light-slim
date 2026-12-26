@@ -1177,7 +1177,7 @@
     .ps-color-btn:focus-visible { outline: 1px dotted var(--ink); outline-offset: 2px; }
     .ps-color-btn:active { padding: 4px 2px 2px 4px; }
 
-    /* Aurora: 12 built-in palettes + custom triad */
+    /* Aurora: 6 built-in palettes + custom triad */
     .ps-aurora { margin-top: 12px; }
     .ps-aurora.hidden { display: none; }
     .ps-slider-row.hidden { display: none; }
@@ -1236,6 +1236,19 @@
     .ps-aurora-custom.on { padding: 5px 5px 3px 7px; }
     .ps-aurora-lamps { display: inline-flex; gap: 5px; }
     .ps-aurora-lamps .ps-color-btn { width: 28px; height: 24px; }
+
+    /* Garland: value scale labels + one color tile */
+    .ps-garland.hidden { display: none; }
+    .ps-garland-scale {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+    .ps-garland-scale span { white-space: nowrap; }
+    .ps-garland-color .ps-aurora-lamps { align-items: center; }
 
     /* Color picker dialog */
     #ps-color-shield { z-index: 1020; }

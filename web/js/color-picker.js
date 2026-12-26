@@ -23,6 +23,8 @@
 
     let cpH = 0, cpS = 1, cpV = 1;       // HSV: h 0..360, s/v 0..1
     let cpResolve = null;
+    let cpLive = null;          // optional onLiveChange(rgb) while the dialog is open
+    let cpLiveLast = "";
     let cpReturnFocus = null;
     let cpFlashTimer = null;
 
@@ -117,6 +119,7 @@
         b.classList.toggle("on", on);
         b.setAttribute("aria-selected", on ? "true" : "false");
       });
+      if (cpLive && cur !== cpLiveLast) { cpLiveLast = cur; cpLive(cpCurrentRgb()); }
     }
     function cpSetRgb(rgb, keepHue) {
       if (!rgb) return;
@@ -200,21 +203,27 @@
       if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
       const res = cpResolve;
       cpResolve = null;
+      cpLive = null;
       if (res) res(result || null);
     }
-    // Opens the dialog with the given #RRGGBB color; resolves to the chosen #RRGGBB or null if cancelled
-    function psPickColor(initial, from) {
+    // Opens the dialog with the given #RRGGBB color; resolves to the chosen #RRGGBB or null if cancelled.
+    // Optional onLiveChange(rgb) fires whenever the color changes while the dialog is open
+    // (SV field, brightness bar, basic swatches, hex input, arrow keys).
+    function psPickColor(initial, from, onLiveChange) {
       return new Promise(resolve => {
         if (cpIsOpen()) cpClose(null);
         cpResolve = resolve;
         cpReturnFocus = from || document.activeElement;
         const rgb = cpParseHex(initial) || [255, 0, 0];
+        cpLive = null;
+        cpLiveLast = cpHexOf(rgb);
         const [h, s, v] = cpRgbToHsv(rgb[0], rgb[1], rgb[2]);
         cpH = h; cpS = s; cpV = v;
         cpShield.classList.remove("hidden");
         cpWin.classList.remove("hidden");
         cpHex.value = cpHexOf(rgb);
         cpRender();
+        cpLive = typeof onLiveChange === "function" ? onLiveChange : null;   // not for the initial render
         cpCenter();
         cpOk.focus({ preventScroll: true });
       });

@@ -40,6 +40,7 @@ static void applyAuroraColors(Effect* e, const Preset& p) {
     CRGB c[3];
     for (int k = 0; k < 3; k++) c[k] = CRGB((p.colors[k] >> 16) & 0xFF, (p.colors[k] >> 8) & 0xFF, p.colors[k] & 0xFF);
     e->setAuroraColors(c, presetAuroraCustom(p));
+    e->setSingleColor(c[0], presetGarlandCustom(p));
 }
 
 void FSM::apply(const Preset& p) {

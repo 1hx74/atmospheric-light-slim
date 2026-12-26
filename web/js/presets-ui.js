@@ -4,7 +4,7 @@
     const psBar = document.getElementById("presets-titlebar");
     const psOpenBtn = document.getElementById("presets-open-btn");
     const psEffectName = document.getElementById("ps-effect");
-    let psEffect = 0;          // effect of the row loaded into the editor (0..5), not chosen directly
+    let psEffect = 0;          // effect of the row loaded into the editor (0..6), not chosen directly
     const psRange = document.getElementById("ps-value");
     const psNum = document.getElementById("ps-value-num");
     const psSwatch = document.getElementById("ps-swatch");
@@ -140,6 +140,7 @@
       const e = psEffect, v = +psRange.value;
       let cmd = "CFG PREVIEW " + e + " " + v + (e === 4 && psMask ? " " + psMask.toString(16).toUpperCase() : "");
       if (e === 5 && psAuroraMask === 1) cmd += " 1 " + psAuroraColorsNow.map(psRgbToHex).join("-");
+      if (e === 6 && psGarlandMask === 1) cmd += " 1 " + psRgbToHex(psGarlandColorNow);
       return cmd;
     }
     // Custom pairs live in RAM on the board during preview; send them before a Neo preview
@@ -354,6 +355,7 @@
     function psTunerPreset() {
       const e = psEffect;
       if (e === 5 && psAuroraMask === 1) return { e, v: +psRange.value, m: 1, c: psAuroraColorsNow.map(c => c.slice()) };
+      if (e === 6 && psGarlandMask === 1) return { e, v: +psRange.value, m: 1, c: [psGarlandColorNow.slice()] };
       return { e, v: +psRange.value, m: e === 4 ? psMask : 0 };
     }
     function psRenderTuner() {
@@ -365,6 +367,7 @@
       else psHint.textContent = "";
       psNeo.classList.toggle("hidden", p.e !== 4);
       psRenderAurora();
+      psRenderGarland();
       [...psNeoPairs.querySelectorAll(".ps-pair")].forEach((lab, i) => {
         const on = !psMask || !!((psMask >> i) & 1);
         lab.classList.toggle("on", on);
@@ -392,6 +395,7 @@
       psRange.value = String(p.v);
       psMask = p.e === 4 ? (p.m || 0) : psMask;
       if (p.e === 5) psAuroraLoad(p);
+      if (p.e === 6) psGarlandLoad(p);
       return true;
     }
     // Make sure the editor reflects a real row of the active tab
@@ -473,6 +477,7 @@
         name.innerHTML = "<b></b>";
         name.querySelector("b").textContent = psRowText(p);
         if (p.e === 5) name.appendChild(psTriLamps(psAuroraColors(p)));
+        if (p.e === 6) name.appendChild(psTriLamps([psGarlandColor(p)]));
         const fav = psFavControls(p);
         const btns = document.createElement("span");
         btns.className = "ps-row-btns";
@@ -683,6 +688,7 @@
       psRange.value = String(p.v);
       psMask = p.e === 4 ? (p.m || 0) : psMask;
       if (p.e === 5) psAuroraLoad(p);
+      if (p.e === 6) psGarlandLoad(p);
       psRenderTuner();
       psRenderList();
       if (pv.on) psSchedulePreview();
@@ -1088,14 +1094,14 @@
     };
 
 
-    // ---- Aurora: 12 built-in palettes + custom triad ----
+    // ---- Aurora: 6 built-in palettes + custom triad ----
     const psAuroraBox = document.getElementById("ps-aurora");
     const psAuroraGrid = document.getElementById("ps-aurora-grid");
     const psAuroraCustomRow = document.getElementById("ps-aurora-custom");
     const psAuroraBtns = [...document.querySelectorAll("[data-aurora-color]")];
     const psSliderRow = document.getElementById("ps-slider-row");
     let psAuroraMask = 0;
-    let psAuroraColorsNow = psAuroraTriad(512);
+    let psAuroraColorsNow = psAuroraTriad(819);   // медь — Aurora из DEFAULT_MAIN
 
     function psTriLamps(colors) {
       const tri = document.createElement("span");
@@ -1150,10 +1156,47 @@
         btn.title = names[k] + " #" + psRgbToHex(psAuroraColorsNow[k]);
       });
     }
+    // Live color preview while the picker is open: throttled to ~90 ms with a trailing send,
+    // and on Cancel / X / Escape the previous color is restored on the strip.
+    function psLiveColorSession(apply) {
+      let timer = null, pending = null, last = 0;
+      const flush = () => {
+        timer = null;
+        if (!pending) return;
+        const rgb = pending;
+        pending = null;
+        last = Date.now();
+        apply(rgb);
+        psRenderTuner();
+        psSchedulePreview();
+      };
+      const onChange = rgb => {
+        pending = rgb.slice();
+        if (timer) return;
+        timer = setTimeout(flush, Math.max(0, 90 - (Date.now() - last)));
+      };
+      // drop anything not sent yet (called when the picker closes, before OK/Cancel is applied)
+      onChange.stop = () => { clearTimeout(timer); timer = null; pending = null; };
+      return onChange;
+    }
     psAuroraBtns.forEach((btn, k) => {
       btn.addEventListener("click", async () => {
-        const picked = await psPickColor("#" + psRgbToHex(psAuroraColorsNow[k]), btn);
-        if (!picked) return;
+        const prevColors = psAuroraColorsNow.map(c => c.slice());
+        const prevMask = psAuroraMask;
+        const live = psLiveColorSession(rgb => {
+          psAuroraColorsNow = psAuroraColorsNow.map(c => c.slice());
+          psAuroraColorsNow[k] = rgb;
+          psAuroraMask = 1;
+        });
+        const picked = await psPickColor("#" + psRgbToHex(psAuroraColorsNow[k]), btn, live);
+        live.stop();
+        if (!picked) {
+          psAuroraColorsNow = prevColors;
+          psAuroraMask = prevMask;
+          psRenderTuner();
+          psSchedulePreview();
+          return;
+        }
         psAuroraColorsNow = psAuroraColorsNow.map(c => c.slice());
         psAuroraColorsNow[k] = psHexToRgb(picked);
         psAuroraMask = 1;
@@ -1170,3 +1213,62 @@
       });
     });
     psBuildAuroraGrid();
+
+    // ---- Garland: value = blink intensity (0 steady, 512 strobe 0.5 s, 1023 slow fade) + one color tile ----
+    const psGarlandBox = document.getElementById("ps-garland");
+    const psGarlandColorRow = document.getElementById("ps-garland-color");
+    const psGarlandBtn = document.getElementById("ps-garland-btn");
+    const psGarlandReset = document.getElementById("ps-garland-reset");
+    let psGarlandMask = 0;
+    let psGarlandColorNow = PS_GARLAND_DEFAULT.slice();
+
+    function psGarlandLoad(p) {
+      psGarlandMask = psGarlandCustom(p) ? 1 : 0;
+      psGarlandColorNow = psGarlandColor(p);
+    }
+    // Mode name for the current value, same zones as firmware/Garland.h
+    function psGarlandModeText(v) {
+      const ru = psRu();
+      if (v === 0) return ru ? "Ровный свет" : "Steady";
+      if (v < 512) return ru ? "Ровный свет + строб" : "Steady + strobe";
+      if (v === 512) return ru ? "Строб 0.5 с" : "Strobe 0.5 s";
+      if (v < 1023) return ru ? "Строб + плавное затухание" : "Strobe + slow fade";
+      return ru ? "Плавное затухание" : "Slow fade";
+    }
+    function psRenderGarland() {
+      const isGarland = psEffect === 6;
+      psGarlandBox.classList.toggle("hidden", !isGarland);
+      if (!isGarland) return;
+      psHint.textContent = psGarlandModeText(+psRange.value) + " · " + psRange.value;
+      psGarlandColorRow.classList.toggle("on", psGarlandMask === 1);
+      psGarlandBtn.querySelector("i").style.background = psRgb(psGarlandColorNow);
+      psGarlandBtn.title = (psRu() ? "Цвет гирлянды #" : "Garland color #") + psRgbToHex(psGarlandColorNow);
+      psGarlandReset.disabled = psGarlandMask === 0;
+    }
+    psGarlandBtn.addEventListener("click", async () => {
+      const prevColor = psGarlandColorNow.slice();
+      const prevMask = psGarlandMask;
+      const live = psLiveColorSession(rgb => {
+        psGarlandColorNow = rgb;
+        psGarlandMask = 1;
+      });
+      const picked = await psPickColor("#" + psRgbToHex(psGarlandColorNow), psGarlandBtn, live);
+      live.stop();
+      if (!picked) {
+        psGarlandColorNow = prevColor;
+        psGarlandMask = prevMask;
+        psRenderTuner();
+        psSchedulePreview();
+        return;
+      }
+      psGarlandColorNow = psHexToRgb(picked);
+      psGarlandMask = 1;
+      psRenderTuner();
+      psSchedulePreview();
+    });
+    psGarlandReset.addEventListener("click", () => {
+      psGarlandMask = 0;
+      psGarlandColorNow = PS_GARLAND_DEFAULT.slice();
+      psRenderTuner();
+      psSchedulePreview();
+    });
