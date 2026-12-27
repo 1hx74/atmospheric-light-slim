@@ -1,4 +1,5 @@
 #include "MatterInput.h"
+#include "OtaManager.h"
 
 #include <esp_arduino_version.h>
 #include <Matter.h>
@@ -679,11 +680,19 @@ void MatterInput::begin(bool on, uint8_t level) {
 
 #if HAS_MATTER_IDENTITY_API
     Matter.setVendorName("Atmospheric");
-    Matter.setProductName("TreeLight");
+    Matter.setProductName("Atmospheric Light");
     Matter.setDeviceName("Atmospheric Light");
     Matter.setSerialNumber(gSerial);
     Matter.setHardwareVersionString("1.0");
-    Matter.setSoftwareVersionString("1.0.0");
+    // FW_VERSION задаётся при сборке релиза; локальная сборка — "0.0.0-dev"
+    const char* swVersion = FW_VERSION;
+    if (swVersion[0] == 'v' || swVersion[0] == 'V') ++swVersion;
+    Matter.setSoftwareVersionString(swVersion);
+    unsigned swMajor = 0, swMinor = 0, swPatch = 0;
+    if (sscanf(swVersion, "%u.%u.%u", &swMajor, &swMinor, &swPatch) == 3 &&
+        swMajor <= 2147 && swMinor < 1000 && swPatch < 1000) {
+        Matter.setSoftwareVersion(swMajor * 1000000u + swMinor * 1000u + swPatch);
+    }
     Matter.setBLEMemoryReleaseEnabled(true);
 #endif
 

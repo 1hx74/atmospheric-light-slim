@@ -466,8 +466,13 @@ static void handleSerialConfigLine(char* line) {
   }
 }
 
+// CFG PRESETS SET — до 24 пресетов на список.
+// Самый длинный пресет: 5:1023:1:RRGGBB-RRGGBB-RRGGBB (29 символов).
+// "CFG PRESETS SET MAIN " (21) + 24 * 29 + 23 запятые = 740 символов + '\0'.
+constexpr size_t SERIAL_CONFIG_BUF_SIZE = 1024;
+
 static void pollSerialConfig() {
-  static char buf[512];   // CFG PRESETS SET — до 24 пресетов
+  static char buf[SERIAL_CONFIG_BUF_SIZE];
   static size_t len = 0;
   static bool overflow = false;
 
@@ -475,7 +480,9 @@ static void pollSerialConfig() {
     int ch = Serial.read();
     if (ch < 0) break;
     if (ch == '\r' || ch == '\n') {
-      if (len > 0 && !overflow) {
+      if (overflow) {
+        Serial.println("CFG ERR line_too_long");
+      } else if (len > 0) {
         buf[len] = '\0';
         handleSerialConfigLine(buf);
       }
@@ -484,7 +491,7 @@ static void pollSerialConfig() {
     } else if (len < sizeof(buf) - 1) {
       buf[len++] = (char)ch;
     } else {
-      overflow = true;
+      overflow = true;   // отбрасываем остаток строки до '\r' или '\n'
     }
   }
 }
@@ -520,6 +527,8 @@ static uint8_t colorSlot() {
 }
 
 void setup() {
+  // USB CDC по умолчанию хранит только 256 принятых байт и теряет остальные
+  Serial.setRxBufferSize(SERIAL_CONFIG_BUF_SIZE);
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);   // не блокировать loop() при USB без Serial Monitor
   ota.begin();

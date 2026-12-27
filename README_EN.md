@@ -1,72 +1,194 @@
-[RU](README.md) | <u>EN</u>
+<p align="center">
+  <a href="README.md">RU</a> &nbsp;·&nbsp; <b>EN</b>
+</p>
 
-# Atmospheric Light Slim
+<p align="center">
+  <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/title-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/title-light.svg">
+  <img src="docs/title-light.svg" alt="Atmospheric Light Slim" width="680">
+</picture>
+</p>
 
-A lighter, smaller, and simpler evolution of [atmospheric-light](https://github.com/1hx74/atmospheric-light): a smart addressable LED garland on **ESP32-C3 SuperMini** moving from Zigbee to **Matter over Wi-Fi** for Yandex Alice and other Matter hubs.
+<p align="center">
+  <b>Compact smart addressable garland on ESP32-C3 SuperMini with Matter over Wi-Fi</b><br>
+  <sub>Warm ambient evening light, 7 living effects, local Matter smart home control, and one-click browser flashing</sub>
+</p>
 
-No encoder or external button — everything runs from the onboard `BOOT` button, inside a two-part snap-fit 3D-printed case.
+<p align="center">
+  <a href="https://1hx74.github.io/atmospheric-light-slim/"><b>Flasher Website</b></a> &nbsp;·&nbsp;
+  <a href="#controls">Controls</a> &nbsp;·&nbsp;
+  <a href="#hardware--wiring">Hardware &amp; Wiring</a>
+</p>
 
-## Parts
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/a7ae17af-6315-49a1-a6ff-676ba4f53524" width="100%" alt="Atmospheric Light Slim — ambient shelf lighting">
+</p>
 
-- **ESP32-C3 SuperMini**
-- **WS2812B** LED strip (10–300 LEDs, default 50, `GRB`)
-- **470 Ω** resistor (0.25 W)
-- 3 wires and **heat-shrink tubing**
-- **5 V** power supply with **USB-C** cable (2 A)
-- Case: [`case_bottom.stl`](hardware/3d%20case/case_bottom.stl) and [`case_top.stl`](hardware/3d%20case/case_top.stl) ([assembly guide](hardware/3d%20case/description_EN.md))
+<p align="center">
+  <sub>A lighter, more compact evolution of <a href="https://github.com/1hx74/atmospheric-light">atmospheric-light</a>: migrated from Zigbee to <b>Matter over Wi-Fi</b>, single built-in <code>BOOT</code> button, and a 2-piece snap-fit 3D-printed case.</sub>
+</p>
 
-## Wiring
+---
 
-![Wiring diagram](hardware/assembly_diagram.png)
+<img align="right" width="305" src="https://github.com/user-attachments/assets/4a37c060-52a7-4170-82c9-a768f22cc196" alt="Warm evening light on a bookshelf">
 
-- `5V` → strip `+5V`
-- `GND` → strip `GND`
-- `GPIO5` → **470 Ω** resistor → strip `DIN`
+### Warm Ambient Light & 7 Living Effects
 
-Insulate the resistor and solder joints with heat-shrink tubing, seat the board in `case_bottom.stl`, and snap on `case_top.stl`.
+Designed as calm, cozy background lighting for a room, shelf, or desk — smooth, deep, and free of harsh brightness jumps.
 
-## Flashing
+**7 built-in effects:** `Firefly`, `Bulbs`, `Wave`, `Vintage`, `Neo`, `Aurora`, and `Garland`.
 
-### Option 1 — One-click from your browser (recommended)
+**Deep night-time minimum:** perceptual gamma `2.4` down to an absolute floor of `4.8/255` (~3.4% ceiling on 50 LEDs while preserving hue).
 
-Open **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)** in desktop Chrome or Edge, connect ESP32-C3 via USB-C, and click **Flash**. This writes the custom 4 MB partition table, mini-updater, and main firmware in one go — no Arduino IDE required. On the same page you can also set the LED count (10–300), toggle auto-OTA and color dithering, read the board's unique Matter pairing code and barcode, and open the presets studio to customize playlists, effect colors, and Alice color slots.
+**Adaptive temporal dithering:** up to 9.6-bit per channel — silky-smooth gradients even at 1% brightness, automatically adapting to strip length and FPS.
 
-### Option 2 — Arduino IDE
+**State memory:** power state, brightness, and active mode are restored after a power outage.
 
-Core **esp32 4.0.0**, library **FastLED**. Both `updater/updater.ino` and `firmware/firmware.ino` include the custom `partitions.csv`:
+---
 
-- **Board:** `ESP32C3 Dev Module`
-- **Flash Size:** `4MB (32Mb)`
-- **Partition Scheme:** `Custom` (uses sketch-local `partitions.csv`)
-- **USB CDC On Boot:** `Enabled`
-- **Erase All Flash Before Sketch Upload:** `Enabled` on first flash only
+<img align="left" width="305" src="https://github.com/user-attachments/assets/cfb9d71a-c1e1-47f2-b1c4-d1b62e930fdf" alt="Atmospheric Light Slim Web Flasher">
 
-*(Flashing only `firmware/firmware.ino` with `Huge APP` still works standalone, without Wi-Fi OTA.)*
+### Matter Smart Home & One-Click Web Flasher
 
-## Wi-Fi OTA Updates
+Local control over **Matter over Wi-Fi** (Home with Alice and other Matter hubs) with zero cloud dependencies, plus instant browser setup (**Chrome / Edge**, no Arduino IDE) at **[1hx74.github.io/atmospheric-light-slim](https://1hx74.github.io/atmospheric-light-slim/)**.
 
-When flashed with the custom two-stage partition table (`ota_0` mini-updater + `ota_1` main firmware), the garland checks GitHub Releases automatically once every 24 hours through the `ota_0` mini-updater (can be toggled off on the web flasher page). The check and any update run only while the strip is **OFF**, and the onboard blue LED (`GPIO8`) blinks while this happens — keeping Matter pairing, Wi-Fi, unique Matter code, and settings intact in NVS. You can also trigger an update manually anytime with a **6× click** on `BOOT`. If a bad release fails to boot cleanly, the mini-updater automatically reinstalls the previous working release and skips the broken one until a newer fix is published.
+**One-click USB-C flashing:** writes the partition table, mini-updater, and main firmware in one go.
 
-## Matter Pairing
+**Configure without reflashing:** strip length (`10–300 LED`), dithering & auto-OTA toggles, and Matter barcode reader.
 
-On first boot each board generates its own **unique Matter pairing code** and stores it in NVS (survives reboots, OTA updates, and 5× hub resets). You can read the pairing code, open a scannable barcode, or generate a new code on the [web flasher](https://1hx74.github.io/atmospheric-light-slim/) page (or in the Serial Monitor on boot).
+**Unique per-board Matter code:** generated on first boot and stored in NVS (survives reboots, OTA, and hub resets).
 
-When powered on without a hub, the onboard blue LED (`GPIO8`) stays solid and the pairing window stays open for **3 minutes**; if no hub connects, Wi-Fi/BLE turn off and the garland runs standalone. When already paired, `GPIO8` blinks after boot until the hub reconnects.
+**Voice & automations:** on/off, `1–100%` brightness, **4 modes** via color temperature (Kelvin), and **18 adaptive color slots**.
+
+**Fully standalone:** if no hub connects within 3 minutes, Wi-Fi and BLE turn off and the garland runs offline from the `BOOT` button.
+
+**Automatic Wi-Fi OTA:** checks GitHub Releases every 24 hours (only while the strip is off) with automatic rollback on failure.
+
+---
+
+### Browser-Based Presets Studio
+
+Edit playlists (**Main**, **New Year**, **Halloween**, **Favorites**), build custom `Neo` and `Aurora` palettes, preview changes **live on the LED strip**, and bind presets to smart-home color slots.
+
+<p><img src="https://github.com/user-attachments/assets/4f3d960b-d7f6-48b8-b198-4cc98c6bda0e" width="820" alt="Atmospheric Light Slim Presets Studio"></p>
+
+
+## Effect Demos
+
+<table>
+<tr>
+<td width="64%" valign="top">
+
+**All 7 effects** (39 s)
+
+https://github.com/user-attachments/assets/498411ea-c95e-4efa-a419-6b9f417d35fc
+
+</td>
+<td width="36%" valign="top">
+
+**On a bookshelf** (38 s)
+
+https://github.com/user-attachments/assets/aa216445-abdb-4407-a99b-fa81e72e4b14
+
+</td>
+</tr>
+</table>
 
 ## Controls
 
-**Onboard `BOOT` button (`GPIO9`):**
-- **1× click** — power on / off
-- **2× click** — next effect
-- **3× click** — previous effect
-- **4× click** — favorites mode (another 4× click returns to normal mode)
-- **2 s hold** — toggle favorite
-- **5× click** — reset hub pairing and start a new 3-minute search
-- **6× click** — check and install Wi-Fi OTA update
+| `BOOT` button (`GPIO9`) | Action |
+| :--- | :--- |
+| **1× click** | Power on / off |
+| **2× / 3× click** | Next / previous effect |
+| **4× click** | Favorites mode *(repeat 4× click to return to normal mode)* |
+| **Hold 2 s** | Add or remove current effect from Favorites |
+| **5× click** | Reset hub pairing and open a new Matter window *(3 min)* |
+| **6× click** | Check and install firmware update over Wi-Fi (OTA) |
 
-**Matter / Yandex Alice:** power, brightness (1–100% follows a perceptual gamma of 2.4 down to an absolute floor of 4.8/255: on 50 LEDs this is ~3.4% of the ceiling, about 4× dimmer than the old minimum, while color accuracy is kept), 4 color-temperature modes (Favorites, Demo, New Year, Halloween), and 18 color slots. Power state, brightness, mode, and effect persist across power loss.
+| Matter Color Temperature (Kelvin) | Mode |
+| :--- | :--- |
+| **2000–3124 K** | Favorites |
+| **3125–4249 K** | Demo |
+| **4250–5374 K** | New Year |
+| **5375–6500 K** | Halloween |
 
-Temporal dithering is enabled by default, stays on across the whole brightness range, and picks its mode from the LED count and refresh rate. It can be turned off in the web configurator, next to the auto-update checkbox:
-- **up to 120 LEDs** — 3-frame cycle (`0`, `1/3`, `2/3`, `1`), about 9.6-bit effective depth per channel, ~240–380 FPS;
-- **121–220 LEDs** — 2-frame `1:1` cycle, 9-bit effective depth per channel, ~140–240 FPS;
-- **more than 220 LEDs** — temporal dithering turns off (standard rounding, ~100–140 FPS) so long strips do not flicker.
+> Plus on/off, `1–100%` brightness, and **18 adaptive color slots** (mapped to Favorites).
+
+
+## Hardware & Wiring
+
+<p><img src="hardware/assembly_diagram.png" width="560" alt="ESP32-C3 SuperMini and WS2812B wiring diagram"></p>
+
+**Parts list:**
+- **ESP32-C3 SuperMini** and **5 V / 2 A** USB-C power supply
+- **WS2812B** LED strip (`10–300 LED`, default 50, `GRB`)
+- **470 Ω** resistor (0.25 W), 3 wires, heat-shrink tubing
+- 3D-printed case: [`case_bottom.stl`](hardware/3d%20case/case_bottom.stl) + [`case_top.stl`](hardware/3d%20case/case_top.stl)<br>([print guide](hardware/3d%20case/description_EN.md): PLA/PETG, `0.28 mm` layer height, no supports)
+
+**Pinout:**
+- `5V` → `+5V` &nbsp;·&nbsp; `GND` → `GND`
+- `GPIO5` → **470 Ω** resistor → `DIN`
+
+<sub>Insulate the resistor and solder joints with heat-shrink tubing, seat the board in <code>case_bottom.stl</code>, and snap on <code>case_top.stl</code>.</sub>
+
+
+## Technical Details
+
+<details>
+<summary><b>Matter pairing & blue status LED (GPIO8)</b></summary>
+
+<br>
+
+- A unique Matter pairing code is generated on first boot and saved in NVS (survives reboots, OTA updates, and `5×` hub resets).
+- View the numeric code, scan the barcode, or regenerate a new code in the [Web Flasher](https://1hx74.github.io/atmospheric-light-slim/) or in Serial Monitor at boot.
+- **Blue LED (`GPIO8`) solid on** — pairing window open for **3 minutes**; if no hub connects, Wi-Fi and BLE turn off automatically.
+- **Blue LED blinking at boot** — reconnecting to an already-paired hub.
+
+</details>
+
+<details>
+<summary><b>Adaptive temporal dithering (9–9.6 bit per channel)</b></summary>
+
+<br>
+
+Enabled by default; can be toggled in the Web Flasher next to auto-OTA:
+
+| Strip length | Dithering mode | Effective depth | Frame rate |
+| :--- | :--- | :--- | :--- |
+| **up to 120 LEDs** | 3-frame cycle (`0`, `1/3`, `2/3`, `1`) | ~9.6-bit | ~240–380 FPS |
+| **121–220 LEDs** | 2-frame cycle (`1:1`) | 9-bit | ~140–240 FPS |
+| **> 220 LEDs** | Off *(no flicker on long strips)* | 8-bit | ~100–140 FPS |
+
+</details>
+
+<details>
+<summary><b>Wi-Fi OTA updates & automatic rollback</b></summary>
+
+<br>
+
+- With the mini-updater layout (`ota_0` + `ota_1`), the garland checks GitHub Releases every 24 hours (auto-check can be disabled in the Web Flasher).
+- Checks and installs run only while the strip is **off** (≥ 3 s); the blue LED (`GPIO8`) blinks during the process. Wi-Fi, Matter pairing, and all NVS settings are preserved.
+- Manual trigger anytime: **6× click** on `BOOT`. If a new release fails to boot reliably, the mini-updater automatically rolls back to the last working version and skips the broken release.
+
+</details>
+
+<details>
+<summary><b>Building from source in Arduino IDE</b></summary>
+
+<br>
+
+Requires **esp32 core 4.0.0** and **FastLED**. Both `updater/` and `firmware/` include a custom `partitions.csv`:
+
+- **Board:** `ESP32C3 Dev Module` · **Flash Size:** `4MB (32Mb)` · **Partition Scheme:** `Custom`
+- **USB CDC On Boot:** `Enabled` · **Erase All Flash:** `Enabled` *(first flash only)*
+
+*(Flashing only `firmware/firmware.ino` with `Huge APP` also works, without Wi-Fi OTA.)*
+
+</details>
+
+---
+
+<p align="center">
+  · &nbsp; <a href="LICENSE">MIT License</a> &nbsp; ·
+</p>

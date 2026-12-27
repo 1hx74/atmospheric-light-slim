@@ -19,6 +19,14 @@
         ditherCheckbox.disabled = true;
       }
     }
+    // Суффикс статуса про дизеринг; пустой, если прошивка не сообщила DITHER=
+    function ditherStatusSuffix(flag, lang) {
+      if (flag !== "0" && flag !== "1") return "";
+      const on = flag === "1";
+      return lang === "ru"
+        ? ", дизеринг " + (on ? "вкл" : "выкл")
+        : ", dithering " + (on ? "on" : "off");
+    }
     const saveBtn = document.getElementById("cfg-save-btn");
     const readBtn = document.getElementById("cfg-read-btn");
     const cfgStatus = document.getElementById("cfg-status");
@@ -188,7 +196,7 @@
             buffer = lines.pop() || "";
             for (const line of lines) {
               const trimmed = line.trim();
-              if (trimmed === "CFG ERR") {
+              if (trimmed === "CFG ERR" || trimmed.startsWith("CFG ERR ")) {
                 return { err: "board" };
               }
               const m = trimmed.match(matchRe);
@@ -277,8 +285,8 @@
           const verSuffix = ver ? " · v" + ver : "";
           setCfgStatus(
             "ok",
-            "Прочитано: " + n + " диодов, автообновление " + (autoOta ? "вкл" : "выкл") + verSuffix,
-            "Read: " + n + " LEDs, auto-OTA " + (autoOta ? "on" : "off") + verSuffix
+            "Прочитано: " + n + " диодов, автообновление " + (autoOta ? "вкл" : "выкл") + ditherStatusSuffix(res.match[3], "ru") + verSuffix,
+            "Read: " + n + " LEDs, auto-OTA " + (autoOta ? "on" : "off") + ditherStatusSuffix(res.match[3], "en") + verSuffix
           );
         } else if (res.err === "timeout") {
           markBoardNoFirmware(rememberedPort);
@@ -344,8 +352,8 @@
           if (rebooted) rememberedPort = null;
           setCfgStatus(
             "ok",
-            "Сохранено: " + savedN + " диодов, автообновление " + (savedAuto ? "вкл" : "выкл") + (rebooted ? " (плата перезагружается)" : ""),
-            "Saved: " + savedN + " LEDs, auto-OTA " + (savedAuto ? "on" : "off") + (rebooted ? " (board rebooting)" : "")
+            "Сохранено: " + savedN + " диодов, автообновление " + (savedAuto ? "вкл" : "выкл") + ditherStatusSuffix(res.match[3], "ru") + (rebooted ? " (плата перезагружается)" : ""),
+            "Saved: " + savedN + " LEDs, auto-OTA " + (savedAuto ? "on" : "off") + ditherStatusSuffix(res.match[3], "en") + (rebooted ? " (board rebooting)" : "")
           );
         } else if (res.err === "timeout") {
           setCfgStatus(
