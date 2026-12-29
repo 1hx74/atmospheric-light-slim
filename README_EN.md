@@ -16,9 +16,11 @@
 </p>
 
 <p align="center">
-  <a href="https://1hx74.github.io/atmospheric-light-slim/"><b>Flasher Website</b></a> &nbsp;·&nbsp;
-  <a href="#controls">Controls</a> &nbsp;·&nbsp;
-  <a href="#hardware--wiring">Hardware &amp; Wiring</a>
+  <a href="https://1hx74.github.io/atmospheric-light-slim/"><b>Flasher Website</b></a>&nbsp;&nbsp;·&nbsp; 
+  <a href="#controls">Controls</a>&nbsp;&nbsp;·&nbsp; 
+  <a href="#hardware--wiring">Hardware&nbsp;&amp;&nbsp;Wiring</a>&nbsp;&nbsp;·&nbsp; 
+  <a href="docs/user-guide-en-a4.pdf">User&nbsp;guide&nbsp;(PDF)</a>&nbsp;&nbsp;·&nbsp; 
+  <a href="https://habr.com/ru/articles/1126480/">Habr&nbsp;article&nbsp;(RU)</a>
 </p>
 
 <p align="center">
@@ -43,7 +45,11 @@ Designed as calm, cozy background lighting for a room, shelf, or desk — smooth
 
 **Adaptive temporal dithering:** up to 9.6-bit per channel — silky-smooth gradients even at 1% brightness, automatically adapting to strip length and FPS.
 
-**State memory:** power state, brightness, and active mode are restored after a power outage.
+**Organic effect switching:** floating pauses of `24–42 s` and a smart order with no back-to-back repeats in `Demo`, `Favorites`, `New Year`, and `Halloween` modes.
+
+**Smooth transitions:** a gentle `200 ms` fade-out and fade-in when switching effects, powering on, and on commands from Alice.
+
+**State memory:** power state, brightness, and active mode are restored after a power outage.<br clear="all">
 
 ---
 
@@ -63,7 +69,7 @@ Local control over **Matter over Wi-Fi** (Home with Alice and other Matter hubs)
 
 **Fully standalone:** if no hub connects within 3 minutes, Wi-Fi and BLE turn off and the garland runs offline from the `BOOT` button.
 
-**Automatic Wi-Fi OTA:** checks GitHub Releases every 24 hours (only while the strip is off) with automatic rollback on failure.
+**Automatic Wi-Fi OTA:** checks GitHub Releases every 24 hours (only while the strip is off) with automatic rollback on failure.<br clear="all">
 
 ---
 
